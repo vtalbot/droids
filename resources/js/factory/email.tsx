@@ -133,7 +133,7 @@ export function RecordsTable({ records }: { records: WantedRecord[] }) {
         );
     return (
         <div className="overflow-x-auto rounded-lg border">
-            <Table>
+            <Table className="table-stack">
                 <TableHeader>
                     <TableRow>
                         <TableHead className="w-20">Type</TableHead>
@@ -150,11 +150,11 @@ export function RecordsTable({ records }: { records: WantedRecord[] }) {
                             <TableCell className="font-mono text-xs">
                                 {r.type}
                             </TableCell>
-                            <TableCell className="max-w-[220px] truncate font-mono text-xs">
+                            <TableCell className="max-w-[220px] truncate font-mono text-xs max-sm:min-w-0 max-sm:flex-1">
                                 {r.name}
                             </TableCell>
                             <TableCell
-                                className="max-w-[320px] truncate font-mono text-xs"
+                                className="max-w-[320px] truncate font-mono text-xs max-sm:order-1 max-sm:basis-full"
                                 title={r.content}
                             >
                                 {r.priority !== null && r.type === 'MX'
@@ -764,21 +764,21 @@ export function VariablesCard({
                     </p>
                 ) : (
                     <div className="overflow-x-auto rounded-lg border">
-                        <Table>
+                        <Table className="table-stack">
                             <TableBody>
                                 {panel.variables.length === 0 && (
                                     <TableRow>
-                                        <TableCell className="text-sm text-muted-foreground">
+                                        <TableCell className="text-sm text-muted-foreground max-sm:basis-full">
                                             No custom variables on {envName}.
                                         </TableCell>
                                     </TableRow>
                                 )}
                                 {panel.variables.map((v) => (
                                     <TableRow key={v.key}>
-                                        <TableCell className="w-[38%] font-mono text-xs">
+                                        <TableCell className="w-[38%] font-mono text-xs max-sm:min-w-0 max-sm:flex-1">
                                             {v.key}
                                         </TableCell>
-                                        <TableCell className="font-mono text-xs">
+                                        <TableCell className="font-mono text-xs max-sm:order-1 max-sm:basis-full">
                                             {edit[v.key] !== undefined ? (
                                                 <form
                                                     className="flex gap-1.5"
@@ -841,7 +841,7 @@ export function VariablesCard({
                                             ) : (
                                                 <button
                                                     type="button"
-                                                    className="max-w-[360px] truncate text-left hover:underline"
+                                                    className="max-w-full truncate text-left hover:underline sm:max-w-[360px]"
                                                     title="Edit"
                                                     onClick={() =>
                                                         setEdit((x) => ({

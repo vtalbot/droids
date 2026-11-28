@@ -275,7 +275,7 @@ function ProjectPage(props: Props) {
                 </div>
             </div>
             <Tabs value={tab} onValueChange={setTab} className="p-4 md:p-6">
-                <TabsList>
+                <TabsList className="h-auto max-w-full flex-wrap justify-start max-sm:w-full max-sm:[&>button]:h-8 max-sm:[&>button]:flex-none">
                     <TabsTrigger value="overview">Overview</TabsTrigger>
                     <TabsTrigger value="roadmap">
                         <FlagIcon />
@@ -684,13 +684,17 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
     return (
         <div className="grid gap-5">
             {/* timeline strip */}
-            <div className="overflow-x-auto rounded-xl border p-4">
-                <div className="flex min-w-[560px] items-stretch gap-0">
+            {/* Phones show the milestones top to bottom. */}
+            <div className="rounded-xl border p-4 sm:overflow-x-auto">
+                <div className="flex flex-col items-stretch gap-0 sm:min-w-[560px] sm:flex-row">
                     {ms.map((m, i) => {
                         const pr = msProgress(store, p.id, m);
                         return (
-                            <div key={m.id} className="relative flex-1 pr-3">
-                                <div className="flex items-center gap-2">
+                            <div
+                                key={m.id}
+                                className="relative flex gap-3 sm:block sm:flex-1 sm:pr-3"
+                            >
+                                <div className="flex flex-col items-center sm:flex-row sm:gap-2">
                                     <span
                                         className={cn(
                                             'grid size-6 shrink-0 place-items-center rounded-full border-2',
@@ -717,7 +721,7 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
                                     {i < ms.length - 1 && (
                                         <span
                                             className={cn(
-                                                'h-0.5 flex-1',
+                                                'min-h-4 w-0.5 flex-1 sm:h-0.5 sm:min-h-0 sm:w-auto',
                                                 m.state === 'done'
                                                     ? 'bg-done'
                                                     : 'bg-border',
@@ -725,10 +729,12 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
                                         />
                                     )}
                                 </div>
-                                <div className="mt-2 font-medium">{m.name}</div>
-                                <div className="text-xs text-muted-foreground">
-                                    {m.state === 'done' ? 'Shipped' : 'Due'}{' '}
-                                    {m.due} · {pr.done}/{pr.total} tasks
+                                <div className="min-w-0 pb-4 sm:mt-2 sm:pb-0">
+                                    <div className="font-medium">{m.name}</div>
+                                    <div className="text-xs text-muted-foreground">
+                                        {m.state === 'done' ? 'Shipped' : 'Due'}{' '}
+                                        {m.due} · {pr.done}/{pr.total} tasks
+                                    </div>
                                 </div>
                             </div>
                         );
@@ -888,7 +894,7 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
                                                                 )}
                                                                 <button
                                                                     className={cn(
-                                                                        'truncate text-left hover:underline',
+                                                                        'text-left hover:underline sm:truncate',
                                                                         col ===
                                                                             'done' &&
                                                                             'text-muted-foreground',

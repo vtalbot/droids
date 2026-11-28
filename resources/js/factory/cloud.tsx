@@ -437,9 +437,9 @@ export function CloudPanel({
         store.droids.find((d) => name.startsWith(d.unit));
 
     return (
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
             <div className="flex flex-wrap items-center gap-3">
-                <div className="mr-auto min-w-0">
+                <div className="mr-auto min-w-0 max-sm:w-full">
                     <div className="flex items-center gap-2 font-semibold">
                         <CloudIcon className="size-4" />
                         {app.app}
@@ -481,7 +481,7 @@ export function CloudPanel({
                 </div>
                 <Select value={tgt} onValueChange={setTarget}>
                     <SelectTrigger
-                        className="h-9 w-48"
+                        className="h-9 w-48 max-sm:flex-1"
                         aria-label="Environment"
                     >
                         <SelectValue />
@@ -822,7 +822,7 @@ export function CloudPanel({
                 </CardHeader>
                 <CardContent className="px-0">
                     <div className="overflow-x-auto">
-                        <Table className="min-w-[760px]">
+                        <Table className="table-stack min-w-[760px]">
                             <TableHeader>
                                 <TableRow>
                                     <TableHead className="pl-4">
@@ -842,7 +842,7 @@ export function CloudPanel({
                                     <TableRow>
                                         <TableCell
                                             colSpan={6}
-                                            className="pl-4 text-sm text-muted-foreground"
+                                            className="pl-4 text-sm text-muted-foreground max-sm:basis-full"
                                         >
                                             No deployments yet.
                                         </TableCell>
@@ -875,7 +875,7 @@ export function CloudPanel({
                                                         {env.name}
                                                     </span>
                                                 </TableCell>
-                                                <TableCell className="max-w-[300px] whitespace-normal">
+                                                <TableCell className="max-w-[300px] whitespace-normal max-sm:order-1 max-sm:basis-full">
                                                     <div className="flex items-center gap-1.5">
                                                         <GitCommitHorizontalIcon className="size-3.5 text-muted-foreground" />
                                                         <span className="font-mono text-xs">
@@ -889,7 +889,10 @@ export function CloudPanel({
                                                         {d.via}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell>
+                                                <TableCell
+                                                    data-label="By"
+                                                    className="max-sm:order-2"
+                                                >
                                                     <span className="flex items-center gap-1.5 text-sm whitespace-nowrap">
                                                         {dr ? (
                                                             <DroidAvatar
@@ -912,10 +915,16 @@ export function CloudPanel({
                                                         {d.author}
                                                     </span>
                                                 </TableCell>
-                                                <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                                                <TableCell
+                                                    data-label="Started"
+                                                    className="text-sm whitespace-nowrap text-muted-foreground max-sm:order-2"
+                                                >
                                                     {d.started}
                                                 </TableCell>
-                                                <TableCell className="pr-4 text-right text-sm tabular-nums">
+                                                <TableCell
+                                                    data-label="Duration"
+                                                    className="pr-4 text-right text-sm tabular-nums max-sm:order-2"
+                                                >
                                                     {d.duration || '…'}
                                                 </TableCell>
                                             </TableRow>
@@ -923,7 +932,7 @@ export function CloudPanel({
                                                 <TableRow className="hover:bg-transparent">
                                                     <TableCell
                                                         colSpan={6}
-                                                        className="px-4 pt-0"
+                                                        className="px-4 pt-0 max-sm:basis-full"
                                                     >
                                                         <div className="grid gap-2 rounded-lg border border-blocked/30 bg-blocked/5 p-3">
                                                             <pre className="overflow-x-auto font-mono text-xs whitespace-pre-wrap text-blocked">
@@ -1012,7 +1021,7 @@ export function CloudPanel({
                             <div
                                 key={k}
                                 className={cn(
-                                    'whitespace-pre',
+                                    'whitespace-pre max-sm:break-all max-sm:whitespace-pre-wrap',
                                     l.includes('ERROR') && 'text-blocked',
                                     l.includes('WARN') && 'text-needs',
                                 )}
@@ -1537,7 +1546,7 @@ function LiveDeploy({
             <CardHeader className="flex flex-row flex-wrap items-center gap-3 px-4">
                 <RocketIcon className="size-5 text-needs" />
                 <div className="mr-auto min-w-0">
-                    <CardTitle className="text-base">
+                    <CardTitle className="text-base break-words">
                         Deploying to {env.name}
                     </CardTitle>
                     <CardDescription className="flex flex-wrap items-center gap-1.5">

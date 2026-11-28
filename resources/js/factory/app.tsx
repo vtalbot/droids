@@ -754,7 +754,7 @@ export default function FactoryApp({
                     </Sidebar>
 
                     <SidebarInset className="min-w-0">
-                        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur">
+                        <header className="sticky top-0 z-10 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur">
                             <SidebarTrigger className="-ml-1" />
                             <Separator
                                 orientation="vertical"
@@ -829,7 +829,7 @@ export default function FactoryApp({
                             </div>
                         </header>
 
-                        <main className="min-w-0 flex-1">
+                        <main className="min-w-0 flex-1 pb-[env(safe-area-inset-bottom)]">
                             {view === 'hangar' && (
                                 <Hangar
                                     {...ctx}
@@ -1185,7 +1185,7 @@ function Hangar({
                     </div>
                 </div>
             </div>
-            <div className="grid gap-0 bg-background xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid grid-cols-1 gap-0 bg-background xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="grid [grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))] content-start gap-4 p-4 md:p-6">
                     {list
                         .slice()
@@ -1343,10 +1343,12 @@ function DroidCard({
                     </>
                 )}
             </CardContent>
-            <CardFooter className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
+            <CardFooter className="flex flex-wrap items-center gap-2 px-4 text-xs text-muted-foreground">
                 {d.status !== 'idle' ? (
                     <>
-                        <span>{d.minutes} min</span>
+                        <span className="whitespace-nowrap">
+                            {d.minutes} min
+                        </span>
                         <span>${d.cost.toFixed(2)}</span>
                     </>
                 ) : (
@@ -1617,6 +1619,13 @@ function Board({
     const [drag, setDrag] = useState<string | null>(null);
     const [over, setOver] = useState<ColKey | null>(null);
     const list = store.issues.filter((i) => inProj(i.project));
+    // Phones show one column at a time, picked from the strip above it.
+    const [shown, setShown] = useState<ColKey>(
+        () =>
+            COLS.find((c) =>
+                list.some((i) => i.col === c.key && c.key !== 'done'),
+            )?.key ?? COLS[0].key,
+    );
     const p = project !== 'all' ? proj(project) : null;
     const totals = useMemo(
         () =>
@@ -1717,7 +1726,32 @@ function Board({
                     </div>
                 </div>
             </div>
-            <div className="grid [grid-template-columns:repeat(5,minmax(200px,1fr))] gap-3 overflow-x-auto p-4 md:p-6">
+            <div
+                role="tablist"
+                aria-label="Board columns"
+                className="flex flex-wrap gap-1.5 px-4 pt-4 md:hidden"
+            >
+                {COLS.map((c) => (
+                    <button
+                        key={c.key}
+                        role="tab"
+                        aria-selected={shown === c.key}
+                        onClick={() => setShown(c.key)}
+                        className={cn(
+                            'flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm',
+                            shown === c.key
+                                ? 'border-foreground bg-foreground text-background'
+                                : 'bg-background text-muted-foreground',
+                        )}
+                    >
+                        {c.label}
+                        <span className="tabular-nums opacity-70">
+                            {list.filter((i) => i.col === c.key).length}
+                        </span>
+                    </button>
+                ))}
+            </div>
+            <div className="grid grid-cols-1 gap-3 p-4 md:[grid-template-columns:repeat(5,minmax(200px,1fr))] md:overflow-x-auto md:p-6">
                 {COLS.map((c) => {
                     const items = list.filter((i) => i.col === c.key);
                     // Builders take Ready cards highest priority first.
@@ -1745,8 +1779,9 @@ function Board({
                                 drop(c.key);
                             }}
                             className={cn(
-                                'flex min-h-48 flex-col gap-2 rounded-xl border bg-muted/50 p-2',
+                                'flex min-h-48 min-w-0 flex-col gap-2 rounded-xl border bg-muted/50 p-2',
                                 over === c.key && 'border-ring bg-accent',
+                                shown !== c.key && 'max-md:hidden',
                             )}
                         >
                             <div
@@ -2012,7 +2047,7 @@ function Roster({
             </div>
             <div className="p-4 md:p-6">
                 <div className="overflow-x-auto rounded-xl border">
-                    <Table className="min-w-[1120px]">
+                    <Table className="table-stack min-w-[1120px]">
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Droid</TableHead>
@@ -2036,7 +2071,7 @@ function Roster({
                                 );
                                 return (
                                     <TableRow key={d.id}>
-                                        <TableCell>
+                                        <TableCell className="max-sm:min-w-0 max-sm:flex-1 max-sm:basis-48">
                                             <div className="flex items-center gap-3">
                                                 <DroidAvatar
                                                     provider={d.provider}
@@ -2059,7 +2094,10 @@ function Roster({
                                                 </div>
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell
+                                            data-label="Engine"
+                                            className="max-sm:order-2"
+                                        >
                                             <div className="flex items-center gap-2">
                                                 <EngineLogo
                                                     provider={d.provider}
@@ -2079,7 +2117,10 @@ function Roster({
                                                 </Badge>
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell
+                                            data-label="Subscription now"
+                                            className="max-sm:order-2"
+                                        >
                                             {(() => {
                                                 const sb = activeSub(
                                                     store,
@@ -2106,13 +2147,19 @@ function Roster({
                                         <TableCell>
                                             <StatusBadge s={d.status} />
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell
+                                            data-label="Project"
+                                            className="max-sm:order-2"
+                                        >
                                             <DroidProjectSelect
                                                 store={store}
                                                 d={d}
                                             />
                                         </TableCell>
-                                        <TableCell className="max-w-[280px] whitespace-normal">
+                                        <TableCell
+                                            data-label="Current task"
+                                            className="max-w-[280px] whitespace-normal max-sm:order-3 max-sm:basis-full"
+                                        >
                                             {i ? (
                                                 <>
                                                     <span className="font-mono text-muted-foreground">
@@ -2126,11 +2173,14 @@ function Roster({
                                                 </span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="text-right tabular-nums">
+                                        <TableCell
+                                            data-label="Today"
+                                            className="text-right tabular-nums max-sm:order-2"
+                                        >
                                             ${d.cost.toFixed(2)}
                                         </TableCell>
-                                        <TableCell className="text-right">
-                                            <div className="flex justify-end gap-1">
+                                        <TableCell className="text-right max-sm:order-4 max-sm:-mx-2 max-sm:basis-full">
+                                            <div className="flex flex-wrap justify-end gap-1 max-sm:justify-start">
                                                 {d.status === 'idle' && (
                                                     <IssuePicker
                                                         d={d}
