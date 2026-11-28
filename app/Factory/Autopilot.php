@@ -136,6 +136,7 @@ class Autopilot
                     $done++;
                 }
             }
+            $done += $this->dropUnready($project);
             // Free reviewers held on a card with nothing to review (they used to wait there for its pull request).
             foreach (Droid::where('project_id', $project->id)->where('status', 'working')->whereNotNull('task_id')->get() as $droid) {
                 $held = Task::find($droid->task_id);
@@ -189,6 +190,49 @@ class Autopilot
         return $done;
     }
 
+    /** Minutes a droid stays blocked or waiting on a card before it lets the card go. */
+    public const STUCK_MINUTES = 30;
+
+    /**
+     * Let go of cards a builder should not hold: a card whose blockers are not merged
+     * goes back to Ready (its build stops), and a droid blocked or waiting on a card
+     * for STUCK_MINUTES with nothing left to try gives it back, so another can take it.
+     */
+    public function dropUnready(Project $project): int
+    {
+        $dropped = 0;
+        $cards = $project->tasks()->where('column', 'progress')->whereNotNull('builder_id')->with(['builder', 'pullRequest'])->get();
+        foreach ($cards as $task) {
+            /** @var Task $task */
+            $builder = $task->builder;
+            if (! $builder || $builder->task_id !== $task->id) {
+                continue;
+            }
+            $open = $task->pullRequest ? [] : $task->openBlockers();
+            if ($open) {
+                $this->runs->release($builder);
+                Activity::create(['droid_id' => $builder->id, 'text' => "Put #{$task->number} back in Ready: it waits for ".implode(', ', array_map(fn (int $n) => "#{$n}", $open))]);
+                $dropped++;
+
+                continue;
+            }
+            if (! in_array($builder->status, ['blocked', 'needs'], true) || Run::where('task_id', $task->id)->whereIn('status', Run::ACTIVE)->exists()
+                || Run::where('topic', "answer:{$project->slug}:{$task->number}")->whereIn('status', Run::ACTIVE)->exists()) {
+                continue;
+            }
+            $last = Run::where('droid_id', $builder->id)->where('task_id', $task->id)->whereIn('kind', Run::TASK_KINDS)->latest('id')->first();
+            $since = $last->finished_at ?? $last?->updated_at;
+            if ($since && $since->gt(now()->subMinutes(self::STUCK_MINUTES))) {
+                continue;
+            }
+            $this->runs->release($builder);
+            Activity::create(['droid_id' => $builder->id, 'text' => "Let go of #{$task->number} after being ".($builder->status === 'blocked' ? 'blocked' : 'stuck').' for a while, so another droid can take it']);
+            $dropped++;
+        }
+
+        return $dropped;
+    }
+
     /** Approved, every check passed, and nothing it is blocked by is still open. */
     private function mergeable(Task $task): bool
     {
@@ -239,8 +283,14 @@ class Autopilot
             if ($task->openBlockers()) {
                 continue; // waits until the cards it depends on are merged
             }
-            $droid = $this->builderFor($task, $idle);
+            // A droid that failed or let go of this card lately leaves it to another one.
+            $gaveUp = Run::where('task_id', $task->id)->whereIn('kind', ['build', 'fix'])->where('created_at', '>', now()->subHours(2))
+                ->where(fn ($q) => $q->where('status', 'failed')->orWhere('error', 'like', '%was taken off the task'))->pluck('droid_id')->all();
+            $droid = $this->builderFor($task, $idle->reject(fn (Droid $d) => in_array($d->id, $gaveUp, true))->values());
             if (! $droid) {
+                if ($gaveUp) {
+                    continue;
+                }
                 break;
             }
             ($this->assign)($task, $droid, 'builder');

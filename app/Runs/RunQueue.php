@@ -434,8 +434,14 @@ class RunQueue
         }
 
         if (! $pushed) {
-            $droid->fill(['status' => 'needs', 'step' => Str::limit('Finished without changes: '.($run->summary ?: 'nothing to commit'), 180), 'progress' => 1]);
-            Activity::create(['droid_id' => $droid->id, 'text' => "Finished #{$task->number} without changes"]);
+            // Usually a question: a crew droid answers it when there is one, and the builder goes on.
+            $helper = $run->summary ? $this->conversation->askForBuilder($task, $run->summary) : null;
+            $droid->fill(['status' => 'needs', 'progress' => 1, 'step' => Str::limit($helper
+                ? "Asked the {$helper->role}: ".$run->summary
+                : 'Finished without changes: '.($run->summary ?: 'nothing to commit'), 180)]);
+            Activity::create(['droid_id' => $droid->id, 'text' => $helper
+                ? "Stopped on #{$task->number} with a question for {$helper->unit} {$helper->name}"
+                : "Finished #{$task->number} without changes"]);
 
             return;
         }

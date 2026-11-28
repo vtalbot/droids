@@ -793,14 +793,14 @@ class Conversation
      * The crew droid a triage question goes to, or null when it is for the person:
      * no droid has that role, or a droid was already asked about this card.
      */
-    private function helperFor(Project $project, Task $task, string $role): ?Droid
+    private function helperFor(Project $project, Task $task, string $role, bool $allowTriager = false): ?Droid
     {
         if (strtolower($role) === 'person' || Run::where('topic', "answer:{$project->slug}:{$task->number}")->exists()) {
             return null;
         }
 
         return Droid::where('project_id', $project->id)->where('role', ucfirst(strtolower($role)))
-            ->whereNotIn('role', ['HR', 'Triager', 'Mechanic'])->orderBy('unit')->first();
+            ->whereNotIn('role', $allowTriager ? ['HR', 'Mechanic'] : ['HR', 'Triager', 'Mechanic'])->orderBy('unit')->first();
     }
 
     /** @return list<string> */
@@ -814,7 +814,9 @@ class Conversation
         $body = $project->isLinked() ? rescue(fn () => $this->github->issueBody($project, $task->number), '', false) : '';
 
         return [
-            "The droid triaging the Ideas column of {$project->name} ({$project->repo}) asks you about a card before a builder takes it.",
+            $task->column === 'backlog'
+                ? "The droid triaging the Ideas column of {$project->name} ({$project->repo}) asks you about a card before a builder takes it."
+                : "The builder working on a card of {$project->name} ({$project->repo}) stopped and asks you, so it can go on.",
             '',
             "#{$task->number} {$task->title}".($task->labels ? ' ['.implode(', ', $task->labels).']' : ''),
             $body !== '' ? Str::limit($body, 3000) : '(no description)',
@@ -824,6 +826,38 @@ class Conversation
             'If only the person can decide (business rules, pricing, taste, priorities between goals), start "message" with "Only you can decide:" and say what they need to choose between.',
             "Start \"message\" with \"On #{$task->number}:\". It is posted in the project discussion.",
         ];
+    }
+
+    /**
+     * A builder stopped on a card with a question: send it to $to, or else the crew droid best
+     * placed to answer (Planner, Designer, Triager), once per card. Returns that droid, or null when
+     * there is none, or one was already asked, and the question waits for the person.
+     */
+    public function askForBuilder(Task $task, string $question, ?Droid $to = null): ?Droid
+    {
+        $project = $task->project;
+        // A droid named by the caller (the orchestrator) first, then the usual roles.
+        foreach ($to ? [$to->role] : ['Planner', 'Designer', 'Triager'] as $role) {
+            $helper = $this->helperFor($project, $task, $role, allowTriager: true);
+            if ($helper && $to && $to->project_id === $project->id) {
+                $helper = $to;
+            }
+            if ($helper) {
+                $task->update(['question' => Str::limit($question, 500), 'question_for' => $helper->role, 'answer' => null]);
+                Run::create([
+                    'droid_id' => $helper->id,
+                    'project_id' => $project->id,
+                    'kind' => 'answer',
+                    'topic' => "answer:{$project->slug}:{$task->number}",
+                    'input' => Str::limit($question, 2000),
+                    'status' => 'queued',
+                ]);
+
+                return $helper;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -846,6 +880,22 @@ class Conversation
         if ($task && $task->column === 'backlog') {
             // Triaged again on the next autopilot tick, with this answer.
             $task->update(['answer' => Str::limit($text, 4000), 'triaged_at' => null]);
+        } elseif ($task && ($builder = $task->builder) && $builder->task_id === $task->id && $builder->status === 'needs') {
+            // The builder that asked starts again, with the answer in its prompt.
+            $task->update(['answer' => Str::limit($text, 4000)]);
+            Run::where('droid_id', $builder->id)->whereIn('kind', Run::TASK_KINDS)->whereIn('status', Run::ACTIVE)
+                ->update(['status' => 'cancelled', 'error' => 'Replaced by a run with the answer', 'finished_at' => now()]);
+            $pr = $task->pullRequest;
+            Run::create([
+                'droid_id' => $builder->id,
+                'task_id' => $task->id,
+                'kind' => $pr ? 'fix' : 'build',
+                'status' => 'queued',
+                'branch' => $pr->branch ?? 'droids/'.$task->number.'-'.Str::limit(Str::slug($task->title), 40, ''),
+                'pr_number' => $pr?->number,
+                'input' => $pr ? "Continue with the answer to your question: {$text}" : null,
+            ]);
+            $builder->update(['status' => 'working', 'step' => "Queued: continue #{$task->number} with the {$run->droid->role}'s answer", 'progress' => 0]);
         }
     }
 
