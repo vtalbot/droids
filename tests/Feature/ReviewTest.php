@@ -107,7 +107,13 @@ class ReviewTest extends TestCase
         $this->assignReviewer();
 
         $this->assertSame(0, Run::count());
-        $this->assertSame("Waiting for #7's pull request", $this->reviewer->fresh()->step);
+        $this->assertSame([$this->reviewer->id, 'idle'], [$this->task->fresh()->reviewer_id, $this->reviewer->fresh()->status], 'free to review other cards meanwhile');
+
+        // A reviewer held on the card the old way is let go.
+        $this->project->update(['auto_build' => true]);
+        $this->reviewer->update(['status' => 'working', 'task_id' => $this->task->id, 'project_id' => $this->project->id, 'step' => "Waiting for #7's pull request"]);
+        $this->artisan('droids:autopilot')->assertSuccessful();
+        $this->assertSame(['idle', null], [$this->reviewer->fresh()->status, $this->reviewer->fresh()->task_id]);
     }
 
     public function test_assigning_a_reviewer_to_an_open_pull_request_queues_a_review(): void
@@ -235,12 +241,14 @@ class ReviewTest extends TestCase
         $this->assertStringContainsString('- src/theme.ts:9: Persist the choice.', (string) $fix->input);
 
         // Pushed: the reviewer looks again.
+        $this->assertSame('progress', $this->task->fresh()->column, 'back with the builder while it fixes');
         $fix->update(['status' => 'succeeded']);
-        $this->builder->update(['status' => 'idle', 'task_id' => null]);
-        $this->reviewer->update(['status' => 'idle', 'task_id' => null]);
+        Droid::query()->update(['status' => 'idle', 'task_id' => null]);
         $this->artisan('droids:autopilot')->assertSuccessful();
         $this->assertSame(2, Run::where('kind', 'review')->count());
         $this->assertSame('queued', Run::where('kind', 'review')->latest('id')->value('status'));
+        $this->assertSame('review', $this->task->fresh()->column);
+        $this->assertCount(3, $this->getJson('/factory/state')->json('store.runs')['droids:7']['history'], 'review, fix, review');
     }
 
     public function test_the_person_can_send_one_more_round_of_fixes(): void

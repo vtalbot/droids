@@ -20,6 +20,7 @@ use App\Models\Worker;
 use App\Runs\SubscriptionPicker;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Builds the client-side factory store the UI renders from: projects, droids,
@@ -215,6 +216,9 @@ class FactoryState
     {
         $out = [];
         $latest = Run::with(['task', 'droid', 'subscription'])->whereIn('id', Run::selectRaw('max(id)')->whereNotNull('task_id')->groupBy('task_id'))->get();
+        // What happened on each card, newest first: builds, reviews and fixes, with when.
+        $history = Run::with('droid')->whereIn('task_id', $latest->pluck('task_id'))->whereIn('kind', Run::TASK_KINDS)
+            ->latest('id')->get()->groupBy('task_id');
         foreach ($latest as $run) {
             if (! $run->task) {
                 continue;
@@ -231,6 +235,13 @@ class FactoryState
                 'cost' => $run->cost,
                 'started' => $run->started_at?->diffForHumans(),
                 'log' => $run->log ? mb_substr($run->log, -6000) : '',
+                'history' => $history->get($run->task_id, collect())->take(12)->map(fn (Run $r) => array_filter([
+                    'kind' => $r->kind,
+                    'status' => $r->status,
+                    'droid' => $r->droid->name,
+                    'at' => ($r->finished_at ?? $r->started_at ?? $r->created_at)?->toIso8601String(),
+                    'error' => $r->status === 'failed' || $r->status === 'cancelled' ? Str::limit((string) $r->error, 140) : null,
+                ]))->values()->all(),
             ];
         }
 

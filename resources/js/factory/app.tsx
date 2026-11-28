@@ -171,6 +171,14 @@ export type Run = {
     cost: number;
     started: string | null;
     log: string;
+    /** The card's builds, reviews and fixes, newest first. */
+    history?: {
+        kind: 'build' | 'fix' | 'review';
+        status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+        droid: string;
+        at?: string;
+        error?: string;
+    }[];
 };
 export type View = 'hangar' | 'projects' | 'board' | 'droids' | 'subscriptions';
 const TITLES: Record<View, string> = {

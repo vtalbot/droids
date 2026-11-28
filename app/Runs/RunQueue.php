@@ -169,6 +169,8 @@ class RunQueue
         }
 
         $this->cancelFor($builder, 'Replaced by a fix after review');
+        // Back with the builder until the fixes are pushed, then in review again.
+        $task->update(['column' => 'progress']);
         $builder->update([
             'status' => 'working', 'task_id' => $task->id, 'project_id' => $task->project_id,
             'step' => "Queued: address the review on PR #{$pr->number}", 'progress' => 0, 'minutes' => 0,
