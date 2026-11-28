@@ -144,6 +144,10 @@ export function crewNeeds(store: Store, pid: string): Need[] {
             'it looks at droids that get blocked, retries them or switches a model that is not available, and tells me when only I can fix it',
         ],
         [
+            'Orchestrator',
+            "it decides who works on which card, sends a stuck builder's question to the droid that can answer, and moves droids to a bigger or smaller model when their work calls for it",
+        ],
+        [
             'Copywriter',
             'it suggests names, sender addresses and wording when I ask it to prefill a form',
         ],
