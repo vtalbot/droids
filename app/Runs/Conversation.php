@@ -70,6 +70,7 @@ class Conversation
             $kind === 'recruit' => 'recruit',
             $kind === 'chat' && $project !== null => "discuss:{$project->slug}",
             $kind === 'triage' && $project !== null => "triage:{$project->slug}",
+            $kind === 'orchestrate' && $project !== null => "orchestrate:{$project->slug}",
             default => $droid->slug,
         };
     }
@@ -77,9 +78,9 @@ class Conversation
     /** The topic as stored on chat messages: null for a droid's own chat. */
     public static function storedTopic(string $topic): ?string
     {
-        // Triage and the Mechanic talk to the person in the project discussion.
-        if (str_starts_with($topic, 'triage:')) {
-            return 'discuss:'.substr($topic, 7);
+        // Triage, the Mechanic and the Orchestrator talk to the person in the project discussion.
+        if (preg_match('/^(?:triage|orchestrate):(.+)$/', $topic, $m) === 1) {
+            return "discuss:{$m[1]}";
         }
         if (preg_match('/^(?:unblock|answer):([^:]+):\d+$/', $topic, $m) === 1) {
             return "discuss:{$m[1]}";
@@ -116,6 +117,7 @@ class Conversation
             'answer' => $this->answerContext($run),
             'suggest' => $this->suggestContext($run),
             'unblock' => $this->unblockContext($run),
+            'orchestrate' => app(Orchestration::class)->context($run),
             default => $project ? $this->discussContext($project) : $this->chatContext($droid),
         }];
         if (! $design) {
@@ -342,6 +344,7 @@ class Conversation
             'propose' => '{"message": "...", "reasoning": "...", "proposals": [{"kind": "feature" or "milestone", "title": "...", "why": "...", "effort": "...", "engine": "claude" or "codex"}], "next": ["..."]}',
             'reflect' => '{"message": "...", "reasoning": "...", "good": ["..."], "improve": ["..."], "rules": ["..."]}',
             'unblock' => '{"message": "...", "reasoning": "...", "action": "retry" or "model" or "ask", "model": "..." or null}',
+            'orchestrate' => '{"message": "...", "reasoning": "...", "unassign": [{"droid": "CL-03", "why": "..."}], "assign": [{"number": 12, "droid": "CX-02", "as": "builder" or "reviewer"}], "ask": [{"number": 12, "to": "CL-04", "question": "..."}], "models": [{"droid": "CL-03", "model": "...", "why": "..."}], "skills": [{"droid": "CL-03", "rule": "..."}]}',
             'triage' => '{"message": "...", "reasoning": "...", "ready": [{"number": 12, "priority": "high", "criteria": "- ...\\n- ...", "blocked_by": [9]}], "questions": [{"number": 13, "priority": "medium", "to": "person" or a crew role, "question": "..."}]}',
             'recruit' => '{"message": "...", "reasoning": "...", "candidates": [{"name": "...", "role": "...", "provider": "claude" or "codex", "model": "...", "pitch": "...", "why": "...", "instructions": "..."}]}',
             default => '{"message": "...", "reasoning": "..."}',
@@ -362,7 +365,7 @@ class Conversation
             ->latest('id')->limit(self::HISTORY + 1)->get()->reverse()->values();
 
         // The newest user message is the request itself; a triage run starts on its own.
-        if (! in_array($run->kind, ['triage', 'unblock', 'answer'], true) && $messages->last()?->kind === 'user') {
+        if (! in_array($run->kind, ['triage', 'unblock', 'answer', 'orchestrate'], true) && $messages->last()?->kind === 'user') {
             $messages->pop();
         }
 
@@ -390,6 +393,11 @@ class Conversation
         }
         if ($run->kind === 'unblock') {
             $this->unblocked($run, is_array($data) ? $data : []);
+
+            return;
+        }
+        if ($run->kind === 'orchestrate') {
+            app(Orchestration::class)->apply($run, is_array($data) ? $data : [], trim((string) $run->summary));
 
             return;
         }

@@ -17,7 +17,7 @@ use Illuminate\Validation\Rule;
 
 class DroidController extends Controller
 {
-    public const ROLES = ['Builder', 'Reviewer', 'Planner', 'Designer', 'Tester', 'Docs', 'Triager', 'Fixer', 'Copywriter', 'Mechanic', 'HR'];
+    public const ROLES = ['Builder', 'Reviewer', 'Planner', 'Designer', 'Tester', 'Docs', 'Triager', 'Fixer', 'Copywriter', 'Mechanic', 'Orchestrator', 'HR'];
 
     /**
      * What each role does and the model that fits it. Light roles run well on
@@ -34,6 +34,7 @@ class DroidController extends Controller
         'Fixer' => ['takes small Ready cards labelled bug or chore', 'Haiku 5.5 or the lightest GPT model on Codex'],
         'Copywriter' => ['suggests names, sender addresses and wording to prefill forms', 'Haiku 5.5'],
         'Mechanic' => ['looks at blocked droids on its project and retries them, switches a model that is not available, or asks the person', 'Sonnet 5.5 or Haiku 5.5'],
+        'Orchestrator' => ['sets who works on which card, hands a stuck card\'s question to the droid that can answer it, and resizes each droid\'s model and skills to its work', 'Sonnet 5.5'],
         'HR' => ['proposes new droids to hire', 'Sonnet 5.5'],
     ];
 

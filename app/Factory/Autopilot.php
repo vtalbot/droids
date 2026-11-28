@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\Run;
 use App\Models\Task;
 use App\Runs\Conversation;
+use App\Runs\Orchestration;
 use App\Runs\Review;
 use App\Runs\RunQueue;
 use Illuminate\Support\Collection;
@@ -30,10 +31,13 @@ class Autopilot
     /** Times a Mechanic looks at the same task before leaving it to the person. */
     public const UNBLOCK_TRIES = 2;
 
-    /** @return array{triage: int, assigned: int, unblock: int, followed: int} what it started */
+    /** Minutes between two looks of a project's Orchestrator. */
+    public const ORCHESTRATE_EVERY = 10;
+
+    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int} what it started */
     public function tick(): array
     {
-        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0];
+        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate()];
         foreach (Project::where('auto_triage', true)->orWhere('auto_build', true)->orWhere('auto_merge', true)->get() as $project) {
             if ($project->auto_triage && $this->triage($project)) {
                 $out['triage']++;
@@ -82,6 +86,46 @@ class Autopilot
                 ]);
                 $started++;
             }
+        }
+
+        return $started;
+    }
+
+    /**
+     * A project's Orchestrator looks at the crew and the board when something
+     * needs it (a stuck builder, a card it holds that waits on another, idle
+     * builders with Ready cards, enough finished runs to judge models), at most
+     * every ORCHESTRATE_EVERY minutes, and not twice at the same board.
+     */
+    public function orchestrate(): int
+    {
+        $started = 0;
+        $orchestrators = Droid::where('role', 'Orchestrator')->whereNotNull('project_id')->orderBy('unit')->get()->groupBy('project_id');
+        foreach ($orchestrators as $crew) {
+            /** @var Droid $droid */
+            $droid = $crew->first();
+            $project = $droid->project;
+            if (! $project) {
+                continue;
+            }
+            $topic = "orchestrate:{$project->slug}";
+            $last = Run::where('topic', $topic)->latest('id')->first();
+            if ($last && (in_array($last->status, Run::ACTIVE, true) || $last->created_at?->gt(now()->subMinutes(self::ORCHESTRATE_EVERY)))) {
+                continue;
+            }
+            $input = implode("\n", Orchestration::attention($project));
+            if ($input === '' || ($last?->status === 'succeeded' && $last->input === $input)) {
+                continue;
+            }
+            Run::create([
+                'droid_id' => $droid->id,
+                'project_id' => $project->id,
+                'kind' => 'orchestrate',
+                'topic' => $topic,
+                'input' => $input,
+                'status' => 'queued',
+            ]);
+            $started++;
         }
 
         return $started;

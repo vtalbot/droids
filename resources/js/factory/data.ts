@@ -155,7 +155,8 @@ export type Ask = {
         | 'triage'
         | 'suggest'
         | 'unblock'
-        | 'answer';
+        | 'answer'
+        | 'orchestrate';
     status: 'queued' | 'running';
     /** Why no worker can take it yet, when queued. */
     why?: string;
@@ -251,6 +252,11 @@ export const ROLES: {
         role: 'Mechanic',
         does: 'Gets blocked droids going again: retries, switches a missing model, or asks you',
         model: 'Sonnet 5.5 or Haiku 5.5',
+    },
+    {
+        role: 'Orchestrator',
+        does: 'Sets who works on which card, gets stuck builders their answers, and resizes models and skills to the work',
+        model: 'Sonnet 5.5',
     },
     { role: 'HR', does: 'Proposes new droids to hire', model: 'Sonnet 5.5' },
 ];
