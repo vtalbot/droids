@@ -777,6 +777,27 @@ const RUN_KIND = {
     review: 'Review run',
 } as const;
 
+const HISTORY_KIND = {
+    build: 'built',
+    fix: 'fixed the review',
+    review: 'reviewed',
+} as const;
+
+/** "5 min ago", "3 h ago", or the date for older times. */
+function ago(iso?: string): string {
+    if (!iso) return '';
+    const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    if (min < 24 * 60) return `${Math.round(min / 60)} h ago`;
+    return new Date(iso).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+}
+
 function RunPanel({ run }: { run: Run }) {
     const st = RUN_STATE[run.status];
     return (
@@ -811,6 +832,46 @@ function RunPanel({ run }: { run: Run }) {
                 <p className="rounded-md border border-blocked/40 bg-blocked/5 px-3 py-2 text-xs">
                     {run.error}
                 </p>
+            )}
+            {run.history && run.history.length > 1 && (
+                <ol className="grid gap-1 text-xs" aria-label="History">
+                    {run.history.map((h, k) => (
+                        <li
+                            key={k}
+                            className="flex flex-wrap items-center gap-x-2"
+                        >
+                            <span
+                                className={cn(
+                                    'size-1.5 shrink-0 rounded-full',
+                                    h.status === 'succeeded'
+                                        ? 'bg-done'
+                                        : h.status === 'failed'
+                                          ? 'bg-blocked'
+                                          : h.status === 'cancelled'
+                                            ? 'bg-muted-foreground/40'
+                                            : 'bg-working',
+                                )}
+                            />
+                            <span>
+                                {h.droid}{' '}
+                                {h.status === 'succeeded'
+                                    ? HISTORY_KIND[h.kind]
+                                    : `${RUN_KIND[h.kind].toLowerCase()}: ${RUN_STATE[h.status].label.toLowerCase()}`}
+                            </span>
+                            <span
+                                className="text-muted-foreground"
+                                title={h.at && new Date(h.at).toLocaleString()}
+                            >
+                                {ago(h.at)}
+                            </span>
+                            {h.error && (
+                                <span className="basis-full pl-3.5 text-muted-foreground">
+                                    {h.error}
+                                </span>
+                            )}
+                        </li>
+                    ))}
+                </ol>
             )}
             {run.log && (
                 <details className="rounded-md border">

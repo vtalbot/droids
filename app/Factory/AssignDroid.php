@@ -57,18 +57,9 @@ class AssignDroid
             } else {
                 $task->update(['reviewer_id' => $droid->id]);
 
-                // With a pull request open on a linked repo, the review starts now; otherwise when the builder opens one.
-                $queued = $this->runs->queueReview($droid, $task, takeOver: true);
-                if (! $queued && $droid->status === 'idle') {
-                    $droid->update([
-                        'status' => 'working',
-                        'task_id' => $task->id,
-                        'project_id' => $task->project_id,
-                        'progress' => 0,
-                        'minutes' => 0,
-                        'step' => "Waiting for #{$task->number}'s pull request",
-                    ]);
-                }
+                // With a pull request open on a linked repo, the review starts now; otherwise when the
+                // builder opens one. Until then the reviewer stays free to review other cards.
+                $this->runs->queueReview($droid, $task, takeOver: true);
             }
 
             Activity::create([

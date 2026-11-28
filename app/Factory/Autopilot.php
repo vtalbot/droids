@@ -127,10 +127,21 @@ class Autopilot
         $active = fn (Task $t) => Run::where('task_id', $t->id)->whereIn('kind', Run::TASK_KINDS)->whereIn('status', Run::ACTIVE)->exists();
 
         if ($project->auto_build) {
-            foreach ($project->tasks()->where('column', 'progress')->whereNotNull('builder_id')->with('builder')->get() as $task) {
+            foreach ($project->tasks()->where('column', 'progress')->whereNotNull('builder_id')->with(['builder', 'pullRequest'])->get() as $task) {
                 /** @var Task $task */
                 if ($task->builder?->task_id !== $task->id && ! $active($task)) {
-                    $task->update(['builder_id' => null, 'column' => 'ready']);
+                    // A card with its pull request open waits in review; one without goes back to Ready.
+                    $open = $task->pullRequest && ! in_array($task->pullRequest->state, ['merged', 'closed'], true);
+                    $task->update($open ? ['column' => 'review'] : ['builder_id' => null, 'column' => 'ready']);
+                    $done++;
+                }
+            }
+            // Free reviewers held on a card with nothing to review (they used to wait there for its pull request).
+            foreach (Droid::where('project_id', $project->id)->where('status', 'working')->whereNotNull('task_id')->get() as $droid) {
+                $held = Task::find($droid->task_id);
+                $running = Run::where('droid_id', $droid->id)->whereIn('kind', Run::TASK_KINDS)->whereIn('status', Run::ACTIVE)->exists();
+                if ($held && $held->reviewer_id === $droid->id && $held->builder_id !== $droid->id && ! $running) {
+                    $droid->update(['status' => 'idle', 'task_id' => null, 'step' => '', 'progress' => 0]);
                     $done++;
                 }
             }
@@ -186,10 +197,10 @@ class Autopilot
         return ! array_intersect($states, ['fail', 'running', 'queued', 'pending']) && ! $task->openBlockers();
     }
 
-    /** The card's reviewer, or an idle Reviewer on the crew when it has none or that one is gone. */
+    /** The card's reviewer, or an idle Reviewer on the crew when it has none, or its own is busy on another card. */
     private function freeReviewer(Project $project, Task $task): ?Droid
     {
-        if ($task->reviewer) {
+        if ($task->reviewer && ! RunQueue::busyElsewhere($task->reviewer, $task)) {
             return $task->reviewer;
         }
         $reviewer = Droid::where('project_id', $project->id)->where('role', 'Reviewer')->where('status', 'idle')->whereNull('task_id')
@@ -198,7 +209,7 @@ class Autopilot
             $task->update(['reviewer_id' => $reviewer->id]);
         }
 
-        return $reviewer;
+        return $reviewer ?? $task->reviewer;
     }
 
     /** Give the card an idle builder when its own was removed. */
