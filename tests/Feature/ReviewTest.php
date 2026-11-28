@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Factory\Autopilot;
 use App\GitHub\RepositorySync;
 use App\Models\Activity;
 use App\Models\Droid;
@@ -313,6 +314,66 @@ class ReviewTest extends TestCase
 
         $this->openPr();
         $this->postJson('/factory/projects/droids/tasks/7/triage')->assertStatus(422);
+    }
+
+    public function test_a_builder_lets_go_of_a_card_whose_blockers_are_not_merged(): void
+    {
+        $this->project->update(['auto_build' => true]);
+        $this->builder->update(['project_id' => $this->project->id]);
+        $this->project->tasks()->create(['number' => 8, 'title' => 'First', 'column' => 'review', 'position' => 2]);
+        $this->postJson('/factory/projects/droids/tasks/7/assign', ['droid' => 'cog', 'as' => 'builder'])->assertOk();
+        $this->task->update(['blocked_by' => [8]]);
+
+        $this->artisan('droids:autopilot')->assertSuccessful();
+
+        $this->assertSame(['ready', null], [$this->task->fresh()->column, $this->task->fresh()->builder_id]);
+        $this->assertSame(['idle', null], [$this->builder->fresh()->status, $this->builder->fresh()->task_id]);
+        $this->assertSame('cancelled', Run::where('kind', 'build')->value('status'));
+        $this->assertTrue(Activity::where('text', 'Put #7 back in Ready: it waits for #8')->exists());
+    }
+
+    public function test_a_builders_question_goes_to_the_planner_and_the_builder_goes_on(): void
+    {
+        $this->builder->update(['project_id' => $this->project->id]);
+        Droid::create(['slug' => 'atlas', 'unit' => 'CL-03', 'name' => 'Atlas', 'provider' => 'claude', 'model' => 'Opus 5.5', 'role' => 'Planner', 'project_id' => $this->project->id]);
+        $this->postJson('/factory/projects/droids/tasks/7/assign', ['droid' => 'cog', 'as' => 'builder'])->assertOk();
+        $job = $this->claim();
+        $this->finish($job['id'], ['status' => 'succeeded', 'pushed' => false, 'summary' => 'Should the toggle live in the header or in settings?']);
+
+        $this->assertSame('needs', $this->builder->fresh()->status);
+        $this->assertStringStartsWith('Asked the Planner: Should the toggle', $this->builder->fresh()->step);
+        $ask = Run::where('kind', 'answer')->sole();
+        $this->assertSame(['atlas', 'answer:droids:7'], [$ask->droid->slug, $ask->topic]);
+
+        $job = $this->claim();
+        $this->assertSame($ask->id, $job['id']);
+        $this->assertStringContainsString('stopped and asks you', $job['prompt']);
+        $this->finish($job['id'], ['status' => 'succeeded', 'summary' => '{"message": "On #7: in the header, next to the avatar."}']);
+
+        $this->assertSame('working', $this->builder->fresh()->status);
+        $job = $this->claim();
+        $this->assertSame('build', $job['kind']);
+        $this->assertStringContainsString("You stopped on this card earlier and asked:\nShould the toggle live in the header or in settings?", $job['prompt']);
+        $this->assertStringContainsString('On #7: in the header, next to the avatar.', $job['prompt']);
+    }
+
+    public function test_a_droid_stuck_on_a_card_lets_it_go_to_another_builder(): void
+    {
+        $this->project->update(['auto_build' => true]);
+        $this->builder->update(['project_id' => $this->project->id]);
+        $other = Droid::create(['slug' => 'bolt', 'unit' => 'CL-04', 'name' => 'Bolt', 'provider' => 'claude', 'model' => 'Sonnet 5.5', 'role' => 'Builder', 'project_id' => $this->project->id]);
+        $this->builder->update(['status' => 'blocked', 'task_id' => $this->task->id, 'step' => 'Tests would not pass.']);
+        $failed = Run::create(['droid_id' => $this->builder->id, 'task_id' => $this->task->id, 'kind' => 'build', 'status' => 'failed', 'finished_at' => now()->subMinutes(10)]);
+
+        $this->artisan('droids:autopilot')->assertSuccessful();
+        $this->assertSame('blocked', $this->builder->fresh()->status, 'not for long enough yet');
+
+        $failed->update(['finished_at' => now()->subMinutes(Autopilot::STUCK_MINUTES + 1)]);
+        $this->artisan('droids:autopilot')->assertSuccessful();
+
+        $this->assertSame('idle', $this->builder->fresh()->status);
+        $this->assertSame($other->id, $this->task->fresh()->builder_id, 'another builder takes the card');
+        $this->assertSame('progress', $this->task->fresh()->column);
     }
 
     public function test_comments_outside_the_diff_are_folded_into_the_review_body(): void

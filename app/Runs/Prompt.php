@@ -33,6 +33,10 @@ class Prompt
             $lines = [...$lines, '', 'Standing instructions from your operator:', $droid->instructions];
         }
         $lines = [...$lines, ...$this->design->promptLines($project, 'build'), ...$this->memory->promptLines($project, true)];
+        if ($task->question && $task->answer && $task->column !== 'backlog') {
+            $lines = [...$lines, '', 'You stopped on this card earlier and asked:', $task->question,
+                'The '.($task->question_for ?? 'person').' answered:', $task->answer, 'Go on with that answer.'];
+        }
         $fix = $run->kind === 'fix';
         if ($fix) {
             $lines = [...$lines, '', "A reviewer looked at pull request #{$run->pr_number} and asked for these changes:", (string) $run->input];
