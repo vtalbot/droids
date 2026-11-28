@@ -829,15 +829,19 @@ class Conversation
     }
 
     /**
-     * A builder stopped on a card with a question: send it to the crew droid best placed to
-     * answer (Planner, Designer, Triager), once per card. Returns that droid, or null when
+     * A builder stopped on a card with a question: send it to $to, or else the crew droid best
+     * placed to answer (Planner, Designer, Triager), once per card. Returns that droid, or null when
      * there is none, or one was already asked, and the question waits for the person.
      */
-    public function askForBuilder(Task $task, string $question): ?Droid
+    public function askForBuilder(Task $task, string $question, ?Droid $to = null): ?Droid
     {
         $project = $task->project;
-        foreach (['Planner', 'Designer', 'Triager'] as $role) {
+        // A droid named by the caller (the orchestrator) first, then the usual roles.
+        foreach ($to ? [$to->role] : ['Planner', 'Designer', 'Triager'] as $role) {
             $helper = $this->helperFor($project, $task, $role, allowTriager: true);
+            if ($helper && $to && $to->project_id === $project->id) {
+                $helper = $to;
+            }
             if ($helper) {
                 $task->update(['question' => Str::limit($question, 500), 'question_for' => $helper->role, 'answer' => null]);
                 Run::create([
