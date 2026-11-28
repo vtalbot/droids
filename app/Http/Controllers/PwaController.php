@@ -13,7 +13,7 @@ class PwaController extends Controller
 {
     public function __invoke(): Response
     {
-        $script = file_get_contents(resource_path('pwa/sw.js'));
+        $script = (string) file_get_contents(resource_path('pwa/sw.js'));
         $manifest = public_path('build/manifest.json');
         $version = substr(md5($script.(is_file($manifest) ? md5_file($manifest) : '')), 0, 12);
 
