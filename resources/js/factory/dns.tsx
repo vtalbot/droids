@@ -185,7 +185,7 @@ export function DnsPanel({ pid }: { pid: string }) {
 
             {panel.zone && (
                 <div className="rounded-xl border">
-                    <Table>
+                    <Table className="table-stack">
                         <TableHeader>
                             <TableRow>
                                 <TableHead className="w-20">Type</TableHead>
@@ -203,10 +203,10 @@ export function DnsPanel({ pid }: { pid: string }) {
                                             {r.type}
                                         </Badge>
                                     </TableCell>
-                                    <TableCell className="max-w-56 truncate font-mono text-xs">
+                                    <TableCell className="max-w-56 truncate font-mono text-xs max-sm:min-w-0 max-sm:flex-1">
                                         {r.name}
                                     </TableCell>
-                                    <TableCell className="max-w-96 truncate font-mono text-xs">
+                                    <TableCell className="max-w-96 truncate font-mono text-xs max-sm:order-1 max-sm:basis-full">
                                         {r.priority !== null && (
                                             <span className="mr-1.5 text-muted-foreground">
                                                 {r.priority}
@@ -249,7 +249,7 @@ export function DnsPanel({ pid }: { pid: string }) {
                                 <TableRow>
                                     <TableCell
                                         colSpan={5}
-                                        className="text-sm text-muted-foreground"
+                                        className="text-sm text-muted-foreground max-sm:basis-full"
                                     >
                                         No records yet.
                                     </TableCell>

@@ -50,7 +50,7 @@ export default function Workers({ workers, newToken, server }: Props) {
                             machine, then run{' '}
                             <code>php artisan droids:work</code>.
                         </p>
-                        <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+                        <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">
                             {env}
                         </pre>
                         <Button

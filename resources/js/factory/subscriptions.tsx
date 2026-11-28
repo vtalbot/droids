@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CalendarClockIcon, CopyIcon, GaugeIcon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -188,7 +188,7 @@ function WorkerLogin({ sub }: { sub: Subscription }) {
                     the login on its next poll. Slug:{' '}
                     <code className="font-mono">{sub.id}</code>
                 </p>
-                <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px]">
+                <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px] break-all whitespace-pre-wrap">
                     {cmd}
                 </pre>
                 <Button
@@ -465,7 +465,7 @@ function Schedule({ store, bump }: { store: Store; bump: () => void }) {
                                 type="single"
                                 variant="outline"
                                 size="sm"
-                                className="ml-auto"
+                                className="ml-auto max-sm:w-full"
                                 value={brush[pv]}
                                 onValueChange={(v) =>
                                     v && setBrush((b) => ({ ...b, [pv]: v }))
@@ -476,7 +476,7 @@ function Schedule({ store, bump }: { store: Store; bump: () => void }) {
                                     <ToggleGroupItem
                                         key={s.id}
                                         value={s.id}
-                                        className="px-3"
+                                        className="min-w-0 px-3 max-sm:flex-1 max-sm:px-1.5"
                                     >
                                         <span
                                             className="size-2.5 rounded-[2px]"
@@ -485,24 +485,33 @@ function Schedule({ store, bump }: { store: Store; bump: () => void }) {
                                         {s.name}
                                     </ToggleGroupItem>
                                 ))}
-                                <ToggleGroupItem value="off" className="px-3">
+                                <ToggleGroupItem
+                                    value="off"
+                                    className="min-w-0 px-3 max-sm:flex-1 max-sm:px-1.5"
+                                >
                                     <span className="size-2.5 rounded-[2px] border border-dashed border-muted-foreground" />
                                     Paused
                                 </ToggleGroupItem>
                             </ToggleGroup>
                         </div>
-                        <div className="overflow-x-auto rounded-xl border p-3">
+                        {/* Phones turn the week on its side: days across, hours down. */}
+                        <div className="rounded-xl border p-3 md:overflow-x-auto">
                             <div
-                                className="grid min-w-[720px] [grid-template-columns:40px_repeat(24,minmax(0,1fr))] gap-1 select-none"
+                                className="grid [grid-template-columns:36px_repeat(7,minmax(0,1fr))] gap-1 select-none md:min-w-[720px] md:[grid-template-columns:40px_repeat(24,minmax(0,1fr))]"
                                 onPointerLeave={() => {
                                     painting.current = null;
                                 }}
                             >
-                                <span />
+                                <span className="max-md:[grid-area:1/1]" />
                                 {Array.from({ length: 24 }, (_, h) => (
                                     <span
                                         key={h}
-                                        className="text-center text-[11px] text-muted-foreground"
+                                        style={
+                                            {
+                                                '--row': h + 2,
+                                            } as CSSProperties
+                                        }
+                                        className="text-center text-[11px] text-muted-foreground max-md:[grid-column:1] max-md:[grid-row:var(--row)] max-md:self-center max-md:text-left"
                                     >
                                         {h % 3 === 0
                                             ? h === 0
@@ -518,8 +527,13 @@ function Schedule({ store, bump }: { store: Store; bump: () => void }) {
                                 {DAYS.map((day, d) => (
                                     <div key={day} className="contents">
                                         <span
+                                            style={
+                                                {
+                                                    '--col': d + 2,
+                                                } as CSSProperties
+                                            }
                                             className={cn(
-                                                'self-center text-xs text-muted-foreground',
+                                                'self-center text-xs text-muted-foreground max-md:[grid-column:var(--col)] max-md:[grid-row:1] max-md:text-center',
                                                 d === NOW.day &&
                                                     'font-semibold text-foreground',
                                             )}
@@ -546,19 +560,23 @@ function Schedule({ store, bump }: { store: Store; bump: () => void }) {
                                                         paint(pv, d, h)
                                                     }
                                                     className={cn(
-                                                        'h-6 rounded-[4px] transition-[filter] hover:brightness-110',
+                                                        'h-6 rounded-[4px] transition-[filter] hover:brightness-110 max-md:[grid-column:var(--col)] max-md:[grid-row:var(--row)]',
                                                         !s &&
                                                             'border border-dashed border-border bg-transparent',
                                                         now &&
                                                             'ring-2 ring-foreground ring-offset-1 ring-offset-background',
                                                     )}
                                                     style={
-                                                        s
-                                                            ? {
-                                                                  background:
-                                                                      s.color,
-                                                              }
-                                                            : undefined
+                                                        {
+                                                            '--col': d + 2,
+                                                            '--row': h + 2,
+                                                            ...(s
+                                                                ? {
+                                                                      background:
+                                                                          s.color,
+                                                                  }
+                                                                : {}),
+                                                        } as CSSProperties
                                                     }
                                                 />
                                             );

@@ -3,9 +3,12 @@
 use App\Http\Controllers\Factory;
 use App\Http\Controllers\FactoryController;
 use App\Http\Controllers\GitHubWebhookController;
+use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/hangar')->name('home');
+
+Route::get('sw.js', PwaController::class)->name('pwa.worker');
 
 Route::post('github/webhook', GitHubWebhookController::class)->name('github.webhook');
 

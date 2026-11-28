@@ -438,3 +438,12 @@ Two things matter:
 
 - **`database/database.sqlite`** holds everything, including the encrypted GitHub App credentials. Turn on DigitalOcean's droplet backups, or copy the file nightly with `sqlite3 database/database.sqlite ".backup /path/to/backup.sqlite"`.
 - **`.env`**, and in particular `APP_KEY`, because the stored secrets cannot be decrypted without it.
+
+## 13. Install it on your phone
+
+Droids is an installable web app. Open https://droids.vincenttalbot.com on your phone and sign in, then:
+
+- **iPhone or iPad (Safari):** tap Share, then **Add to Home Screen**.
+- **Android (Chrome):** tap the menu, then **Install app** (or accept the install prompt).
+
+It opens in its own window without browser bars, and the layout leaves room for the status bar. The service worker (`/sw.js`, served by Laravel with `Cache-Control: no-cache`) only caches the hashed files in `/build/assets` and shows an offline page when there is no connection; your data always comes live from the server. Each deploy that runs `npm run build` gives the worker a new version, so installed copies pick up updates on their next launch. Nothing changes in Nginx or Cloudflare for this.

@@ -38,3 +38,10 @@ void createInertiaApp({
 
 // This will set light / dark mode on load...
 initializeTheme();
+
+// Makes the dashboard installable as a web app (see resources/pwa/sw.js).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    addEventListener('load', () => {
+        void navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}

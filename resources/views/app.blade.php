@@ -2,7 +2,16 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @class(['dark' => ($appearance ?? 'system') == 'dark'])>
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+        {{-- Installable web app: standalone window, content runs under the status bar (see app.css) --}}
+        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#15171b" media="(prefers-color-scheme: dark)">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="Droids">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
@@ -32,6 +41,7 @@
 
         <link rel="icon" href="/favicon.ico" sizes="any">
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
         @viteReactRefresh
