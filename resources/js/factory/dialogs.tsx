@@ -176,7 +176,9 @@ export function AssembleDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex max-h-[calc(100%-2rem)] flex-col gap-4 sm:max-w-[720px]">
+            {/* On phones the whole dialog scrolls as one, with the prompt and
+                buttons pinned to the bottom, so the candidates always get room. */}
+            <DialogContent className="flex max-h-[calc(100%-2rem)] flex-col gap-4 max-sm:max-h-[calc(100dvh-2rem)] max-sm:overflow-y-auto max-sm:p-4 max-sm:pb-0 sm:max-w-[720px]">
                 <DialogHeader>
                     <DialogTitle>Assemble a droid</DialogTitle>
                     <DialogDescription>
@@ -189,7 +191,7 @@ export function AssembleDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="-mx-1 grid min-h-0 flex-1 gap-2 overflow-y-auto px-1 sm:grid-cols-2">
+                <div className="-mx-1 grid min-h-0 gap-2 px-1 max-sm:shrink-0 sm:flex-1 sm:grid-cols-2 sm:overflow-y-auto">
                     {candidates.map((c, n) => {
                         const on =
                             picked?.name === c.name && picked.role === c.role;
@@ -286,63 +288,67 @@ export function AssembleDialog({
                     </Shimmer>
                 ) : (
                     reply && (
-                        <p className="text-sm text-muted-foreground">{reply}</p>
+                        <p className="shrink-0 text-sm text-muted-foreground sm:max-h-24 sm:overflow-y-auto">
+                            {reply}
+                        </p>
                     )
                 )}
 
-                <PromptInput onSubmit={(m) => void request(m.text)}>
-                    <PromptInputBody>
-                        <PromptInputTextarea
-                            ref={promptRef}
-                            value={text}
-                            onChange={(e) => setText(e.target.value)}
-                            placeholder="Describe the droid you need, e.g. a reviewer who knows Laravel security…"
-                            className="min-h-12"
-                        />
-                    </PromptInputBody>
-                    <PromptInputFooter>
-                        <PromptInputTools>
-                            <span className="px-2 text-xs text-muted-foreground">
-                                {hr
-                                    ? `${hr.unit} ${hr.name} (HR) proposes new candidates`
-                                    : 'Mira joins as your HR droid and proposes candidates'}
-                            </span>
-                        </PromptInputTools>
-                        <PromptInputSubmit
-                            status={thinking ? 'submitted' : 'ready'}
-                            disabled={thinking || !text.trim()}
-                        />
-                    </PromptInputFooter>
-                </PromptInput>
+                <div className="grid shrink-0 gap-4 max-sm:sticky max-sm:bottom-0 max-sm:-mx-4 max-sm:border-t max-sm:bg-background max-sm:p-4">
+                    <PromptInput onSubmit={(m) => void request(m.text)}>
+                        <PromptInputBody>
+                            <PromptInputTextarea
+                                ref={promptRef}
+                                value={text}
+                                onChange={(e) => setText(e.target.value)}
+                                placeholder="Describe the droid you need, e.g. a reviewer who knows Laravel security…"
+                                className="min-h-12"
+                            />
+                        </PromptInputBody>
+                        <PromptInputFooter>
+                            <PromptInputTools>
+                                <span className="px-2 text-xs text-muted-foreground">
+                                    {hr
+                                        ? `${hr.unit} ${hr.name} (HR) proposes new candidates`
+                                        : 'Mira joins as your HR droid and proposes candidates'}
+                                </span>
+                            </PromptInputTools>
+                            <PromptInputSubmit
+                                status={thinking ? 'submitted' : 'ready'}
+                                disabled={thinking || !text.trim()}
+                            />
+                        </PromptInputFooter>
+                    </PromptInput>
 
-                <DialogFooter className="items-center">
-                    {picked && (
+                    <DialogFooter className="items-center max-sm:flex-row max-sm:justify-end">
+                        {picked && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                className="mr-auto"
+                                onClick={() => setSeed((x) => x + 1)}
+                            >
+                                New look
+                            </Button>
+                        )}
                         <Button
                             type="button"
-                            variant="ghost"
-                            className="mr-auto"
-                            onClick={() => setSeed((x) => x + 1)}
+                            variant="outline"
+                            onClick={() => onOpenChange(false)}
                         >
-                            New look
+                            Cancel
                         </Button>
-                    )}
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => onOpenChange(false)}
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        type="button"
-                        disabled={!picked || busy}
-                        onClick={() => void assemble()}
-                    >
-                        {picked
-                            ? `Assemble ${picked.name}`
-                            : 'Pick a candidate'}
-                    </Button>
-                </DialogFooter>
+                        <Button
+                            type="button"
+                            disabled={!picked || busy}
+                            onClick={() => void assemble()}
+                        >
+                            {picked
+                                ? `Assemble ${picked.name}`
+                                : 'Pick a candidate'}
+                        </Button>
+                    </DialogFooter>
+                </div>
             </DialogContent>
         </Dialog>
     );
