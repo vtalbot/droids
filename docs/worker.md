@@ -65,7 +65,47 @@ It prints the subscriptions it is signed in to, then polls the server every 5 se
 
 The worker also answers conversations: chatting with a droid, **Discuss** on a project page (one thread per project, which any droid can pick up), planning sessions, "what's next" proposals, Reflect, design sessions and the candidates in **Assemble droid**, where an HR droid reads your request and proposes droids to hire. These run read-only in a shallow clone (Claude Code with only its Read, Grep and Glob tools, Codex in its read-only sandbox), and they go ahead of queued builds. The worker does one job at a time, so a question waits while a build is running.
 
-Leave it running in a terminal tab, or keep it alive with something like `tmux`. `php artisan droids:work --once` runs a single job and exits, which is handy for a first test.
+`php artisan droids:work --once` runs a single job and exits, which is handy for a first test. Ctrl+C stops the worker: a run in progress goes back to the queue and starts over on the next worker start (press Ctrl+C twice to quit at once).
+
+## 6. Keep it running as a service
+
+Once the worker works in a terminal, let your computer's service manager run it: systemd on Linux, launchd on macOS. It then starts on its own, comes back if it crashes, keeps running when you close the terminal or the SSH session, and you can restart it from any other shell.
+
+From your checkout, in the shell where `claude` and `codex` work:
+
+```bash
+php artisan droids:service install
+```
+
+This writes the service definition, starts the worker, and keeps your shell's `PATH` so the service finds `php`, `git`, `claude` and `codex`. Run it again whenever you change `PATH`, switch PHP versions or move the checkout.
+
+Then, from that computer or any SSH session into it:
+
+```bash
+php artisan droids:service restart   # e.g. after git pull, or after editing .env
+php artisan droids:service status
+php artisan droids:service logs --follow
+php artisan droids:service stop      # and start
+php artisan droids:service uninstall
+```
+
+Stopping or restarting never loses work: the worker stops the agent, hands the run back to the queue without counting it as a failed attempt, and picks it up again when it starts. A restart takes a few seconds, at most 90 if the agent is slow to stop.
+
+**Linux (systemd).** The worker is a user service, `droids-worker`, in `~/.config/systemd/user/droids-worker.service`, so it needs no `sudo` and runs as you, with your logins. The install also turns on lingering (`loginctl enable-linger`) so it keeps running after you log out and starts at boot; if that is refused, run `sudo loginctl enable-linger $USER` once. Output goes to the journal. The plain systemd commands work too:
+
+```bash
+systemctl --user restart droids-worker
+journalctl --user -u droids-worker -f
+```
+
+**macOS (launchd).** The worker is a launch agent, `com.droids.worker`, in `~/Library/LaunchAgents/com.droids.worker.plist`, and its output goes to `~/.droids/worker.log`. A launch agent runs in your login session, which gives it your keychain, where Claude Code keeps its sign-in. So stay logged in on the Mac (a locked screen is fine), and turn off sleep, or the worker pauses with it (System Settings > Energy, or `sudo pmset -a sleep 0`). Over SSH, `launchctl` reaches the agent as long as you are logged in on the Mac. The plain commands:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.droids.worker
+tail -f ~/.droids/worker.log
+```
+
+`~/.droids/worker.log` grows over time. Empty it with `: > ~/.droids/worker.log` when it gets large.
 
 ## Reviewer droids
 

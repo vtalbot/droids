@@ -18,7 +18,21 @@ class Runner
     /** Send progress to the server at most this often, in seconds. */
     public const REPORT_EVERY = 5;
 
+    /** Set when the worker is told to stop: the agent is stopped and the run goes back to the queue. */
+    private bool $stopping = false;
+
     public function __construct(private Client $client) {}
+
+    /** Stop the run in progress (if any) and hand it back to the server, so the next worker start picks it up. */
+    public function stop(): void
+    {
+        $this->stopping = true;
+    }
+
+    public function stopping(): bool
+    {
+        return $this->stopping;
+    }
 
     /**
      * Subscription slugs this machine can run: one login folder per slug,
@@ -75,6 +89,9 @@ class Runner
             $say("Running {$job['provider']} ({$job['model']}) on {$job['subscription']['name']}");
             $exit = $this->agent($job, $dir, $output, $say);
 
+            if ($this->stopping) {
+                return $this->interrupted($id, $output, $say);
+            }
             if ($exit === null) {
                 return $this->finish($id, ['status' => 'failed', 'error' => 'Cancelled from Droids.'], $output);
             }
@@ -98,6 +115,10 @@ class Runner
 
             return $this->finish($id, $result, $output);
         } catch (\Throwable $e) {
+            if ($this->stopping) {
+                return $this->interrupted($id, $output, $say); // e.g. Ctrl+C also reached git
+            }
+
             return $this->finish($id, ['status' => 'failed', 'error' => $this->redact($e->getMessage(), $job)], $output);
         } finally {
             File::deleteDirectory($dir);
@@ -132,7 +153,7 @@ class Runner
             $log = '';
         };
 
-        while ($process->isRunning() && ! $cancelled) {
+        while ($process->isRunning() && ! $cancelled && ! $this->stopping) {
             $process->checkTimeout();
             $buffer .= $process->getIncrementalOutput();
             while (($pos = strpos($buffer, "\n")) !== false) {
@@ -147,7 +168,7 @@ class Runner
             usleep(200_000);
         }
 
-        if ($cancelled) {
+        if ($cancelled || $this->stopping) {
             $process->stop(5);
 
             return null;
@@ -360,6 +381,19 @@ class Runner
         }
 
         return $process->getOutput();
+    }
+
+    /**
+     * The worker is stopping (a restart, Ctrl+C): hand the run back so it starts over on the next claim.
+     *
+     * @param  Closure(string): void  $say
+     * @return array<string, mixed>
+     */
+    private function interrupted(int $id, AgentOutput $output, Closure $say): array
+    {
+        $say('Worker stopping: handing the run back to the queue');
+
+        return $this->finish($id, ['status' => 'interrupted', 'error' => 'The worker stopped before the run finished.', 'log' => "The worker stopped before the run finished. The run is back in the queue.\n"], $output);
     }
 
     /**

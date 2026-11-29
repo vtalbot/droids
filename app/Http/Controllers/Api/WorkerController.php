@@ -116,7 +116,7 @@ class WorkerController extends Controller
     {
         $this->own($request, $run);
         $data = $request->validate([
-            'status' => ['required', Rule::in(['succeeded', 'failed', 'limited'])],
+            'status' => ['required', Rule::in(['succeeded', 'failed', 'limited', 'interrupted'])],
             'pushed' => ['boolean'],
             'summary' => ['nullable', 'string', 'max:60000'],
             'error' => ['nullable', 'string', 'max:5000'],
