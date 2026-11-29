@@ -218,6 +218,25 @@ export const modelsFor = (
     provider: Provider,
 ) => store?.models?.[provider] ?? PROVIDERS[provider].models;
 
+/**
+ * The model of another engine at the same place in its list, biggest first:
+ * Opus maps to the top GPT model, Haiku to the lightest. Mirrors
+ * EngineModel::equivalent on the server.
+ */
+export const equivalentModel = (
+    store: { models?: Partial<Record<Provider, string[]>> } | null,
+    from: Provider,
+    model: string,
+    to: Provider,
+) => {
+    const source = modelsFor(store, from);
+    const target = modelsFor(store, to);
+    if (target.includes(model)) return model;
+    const at = source.indexOf(model);
+    if (at < 0 || source.length < 2) return target[0] ?? model;
+    return target[Math.round((at / (source.length - 1)) * (target.length - 1))];
+};
+
 export const ROLES: {
     role: string;
     does: string;
