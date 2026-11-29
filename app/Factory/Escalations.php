@@ -90,6 +90,10 @@ class Escalations
             'history' => $history,
             'signature' => $signature,
         ]);
+        // The manager's daily meeting looks for why it got stuck, so the next card does not.
+        if ($from) {
+            app(Meetings::class)->report($from, $project, 'escalation', ($task ? "Stuck on #{$task->number} {$task->title}: " : '').$problem);
+        }
 
         // The droid steps off the card, so it can take other work while the card is decided.
         if ($from && $task && ($from->task_id === $task->id)) {

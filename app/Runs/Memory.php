@@ -151,7 +151,7 @@ class Memory
     }
 
     /** Whether a fact names any project, its repository or its domain. */
-    private function namesAProject(string $text): bool
+    public function namesAProject(string $text): bool
     {
         $text = Str::lower($text);
         foreach (Project::all(['name', 'slug', 'repo', 'domain']) as $p) {

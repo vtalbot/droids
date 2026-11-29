@@ -7,12 +7,15 @@ import { MessageResponse } from '@/components/ai-elements/message';
 import { useSave } from '@/factory/api';
 import type { Store } from '@/factory/app';
 import { LEVELS, type Lesson } from '@/factory/data';
+import { Meetings, Skills } from '@/factory/growth';
 
 /** The project's memory: the shared notes, then what the hierarchy learned that reaches this project. */
 export function MemoryPanel({ store, pid }: { store: Store; pid: string }) {
     return (
         <div className="grid gap-6">
             <SharedMemory store={store} pid={pid} />
+            <Meetings store={store} pid={pid} />
+            <Skills store={store} pid={pid} />
             <Lessons store={store} pid={pid} />
         </div>
     );

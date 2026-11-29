@@ -4,7 +4,9 @@ namespace App\Runs;
 
 use App\Factory\Escalations;
 use App\Factory\Hierarchy;
+use App\Factory\Meetings;
 use App\Factory\RunTree;
+use App\Factory\Skills;
 use App\GitHub\GitHub;
 use App\GitHub\RepositoryWriter;
 use App\Models\Activity;
@@ -304,6 +306,9 @@ class RunQueue
             // Reflect has no project; everything else works next to the project's design.
             'design' => $this->design->files($project),
             'memory' => $this->memory->content($project),
+            // Skill files from the droid's managers, and the tools they granted it.
+            'skills' => app(Skills::class)->files($run->droid, $project),
+            'tools' => Skills::allowedTools($run->droid),
         ];
     }
 
@@ -408,6 +413,12 @@ class RunQueue
             // A child run reports to its parent; a temporary sub-droid retires after its brief.
             if (in_array($run->status, ['succeeded', 'failed'], true)) {
                 app(RunTree::class)->finished($run);
+            }
+            // A droid that asked for a skill or a tool, or failed, gives its manager's meeting a problem.
+            if ($run->status === 'succeeded') {
+                app(Meetings::class)->requested($run);
+            } elseif ($run->status === 'failed' && ! $run->isConversation() && ! str_starts_with((string) $run->error, 'Cancelled')) {
+                app(Meetings::class)->report($droid, $project, 'failed', ($run->task ? "Run on #{$run->task->number} {$run->task->title} failed: " : 'A run failed: ').$run->error);
             }
 
             return $run;

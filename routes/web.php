@@ -64,6 +64,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('projects/{project:slug}/design', [Factory\DesignController::class, 'destroy'])->name('design.destroy');
         Route::put('projects/{project:slug}/memory', [Factory\DesignController::class, 'memory'])->name('memory.update');
         Route::delete('memories/{memory}', [Factory\DesignController::class, 'forget'])->name('memories.destroy');
+        Route::post('tool-requests/{toolRequest}/grant', [Factory\ToolRequestController::class, 'grant'])->name('tool-requests.grant');
+        Route::post('tool-requests/{toolRequest}/dismiss', [Factory\ToolRequestController::class, 'dismiss'])->name('tool-requests.dismiss');
+        Route::delete('skills/{skill}', [Factory\ToolRequestController::class, 'forgetSkill'])->name('skills.destroy');
 
         Route::get('github/repos', [Factory\GitHubController::class, 'repos'])->name('github.repos');
         Route::post('projects/{project:slug}/sync', [Factory\GitHubController::class, 'sync'])->name('projects.sync');

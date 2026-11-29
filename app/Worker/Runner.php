@@ -2,6 +2,7 @@
 
 namespace App\Worker;
 
+use App\Factory\Skills;
 use App\Runs\Design;
 use App\Runs\Memory;
 use Closure;
@@ -83,6 +84,7 @@ class Runner
             }
             $this->placeDesign($job, $dir);
             $memory = $this->placeMemory($job, $dir);
+            $this->placeSkills($job, $dir);
             if ($build) {
                 $this->git(['config', 'user.name', trim("{$job['droid']['unit']} {$job['droid']['name']}")], $dir);
                 $this->git(['config', 'user.email', 'droids@users.noreply.github.com'], $dir);
@@ -219,6 +221,11 @@ class Runner
             'design' => "Read,Grep,Glob,LS,Edit({$folder}),Write({$folder}),Edit(./".Memory::FILE.')',
             default => 'Read,Grep,Glob,LS',
         };
+        // Tools the droid's managers granted it, from the catalog or the person's Tool requests.
+        $granted = array_filter(is_array($job['tools'] ?? null) ? $job['tools'] : [], fn ($t) => is_string($t) && Skills::validPattern($t));
+        if ($granted !== []) {
+            $tools .= ','.implode(',', $granted);
+        }
 
         return $job['provider'] === 'codex'
             ? [$bin, 'exec', '--json', '--model', $model, '--sandbox', $design ? 'workspace-write' : 'read-only', '--skip-git-repo-check', $prompt]
@@ -266,15 +273,36 @@ class Runner
         return $job['memory'];
     }
 
-    /** Keep the .droids folder out of git, so a build never commits it. */
-    private function exclude(string $dir): void
+    /**
+     * Put the droid's skill files in .claude/skills, beside any the repository has, kept out of git.
+     *
+     * @param  array<string, mixed>  $job
+     */
+    private function placeSkills(array $job, string $dir): void
+    {
+        $skills = is_array($job['skills'] ?? null) ? $job['skills'] : [];
+        foreach ($skills as $skill) {
+            $name = (string) ($skill['name'] ?? '');
+            if (preg_match('/^'.preg_quote(Skills::PREFIX, '/').'[a-z0-9-]{1,60}$/', $name) !== 1) {
+                continue;
+            }
+            File::ensureDirectoryExists("{$dir}/".Skills::DIR."/{$name}");
+            File::put("{$dir}/".Skills::DIR."/{$name}/SKILL.md", (string) ($skill['content'] ?? ''));
+        }
+        if ($skills !== []) {
+            $this->exclude($dir, '/'.Skills::DIR.'/'.Skills::PREFIX.'*/');
+        }
+    }
+
+    /** Keep the .droids folder (or another path) out of git, so a build never commits it. */
+    private function exclude(string $dir, string $path = '/.droids/'): void
     {
         $file = "{$dir}/.git/info/exclude";
-        if (! File::isDirectory("{$dir}/.git") || (File::exists($file) && str_contains(File::get($file), '/.droids/'))) {
+        if (! File::isDirectory("{$dir}/.git") || (File::exists($file) && str_contains(File::get($file), $path))) {
             return;
         }
         File::ensureDirectoryExists(dirname($file));
-        File::append($file, "\n/.droids/\n");
+        File::append($file, "\n{$path}\n");
     }
 
     /**
