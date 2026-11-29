@@ -29,12 +29,17 @@ use Illuminate\Support\Carbon;
  * @property bool $auto_triage the project's Planner triages the Ideas column
  * @property bool $auto_build idle builders on the project take cards from Ready for droids
  * @property bool $auto_merge the autopilot merges approved pull requests with passing checks
+ * @property string $work_branch card pull requests merge here (develop by default)
+ * @property string|null $release_branch releases merge here; null is the repository's default branch
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 class Project extends Model
 {
     protected $guarded = [];
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['work_branch' => 'develop'];
 
     protected function casts(): array
     {
@@ -79,6 +84,12 @@ class Project extends Model
     public function milestones(): HasMany
     {
         return $this->hasMany(Milestone::class)->orderBy('position');
+    }
+
+    /** @return HasMany<Release, $this> */
+    public function releases(): HasMany
+    {
+        return $this->hasMany(Release::class)->orderByDesc('id');
     }
 
     /** @return HasMany<Task, $this> */

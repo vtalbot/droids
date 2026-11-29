@@ -12,6 +12,7 @@ import {
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import {
     Card,
@@ -566,11 +567,82 @@ function Autopilot({
                 <span>
                     Merge approved pull requests
                     <span className="block text-xs text-muted-foreground">
-                        Squash-merges a pull request once it is approved, every
+                        Squash-merges a pull request into{' '}
+                        {p.workBranch || 'develop'} once it is approved, every
                         check passes and the cards it is blocked by are merged.
+                        When every card of a milestone is merged, a release pull
+                        request takes it to {p.releaseBranch || 'main'} and
+                        merges with a tag once its checks pass.
                     </span>
                 </span>
             </label>
+            <Branches store={store} pid={pid} />
         </>
+    );
+}
+
+/** Where card pull requests merge, where releases go, and the latest release. */
+function Branches({ store, pid }: { store: Store; pid: string }) {
+    const save = useSave();
+    const p = store.projects.find((x) => x.id === pid);
+    const [work, setWork] = useState(p?.workBranch ?? 'develop');
+    const [release, setRelease] = useState(p?.releaseBranch ?? '');
+    if (!p) return null;
+    const changed =
+        work.trim() !== (p.workBranch ?? 'develop') ||
+        release.trim() !== (p.releaseBranch ?? '');
+    const submit = () =>
+        void save('PATCH', `/factory/projects/${encodeURIComponent(pid)}`, {
+            work_branch: work.trim(),
+            release_branch: release.trim() || null,
+        });
+    const r = p.release;
+    return (
+        <div className="flex flex-col gap-2 text-sm">
+            <div className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1">
+                    <span className="text-xs text-muted-foreground">
+                        Cards merge into
+                    </span>
+                    <Input
+                        className="h-8 w-36 font-mono text-xs"
+                        value={work}
+                        onChange={(e) => setWork(e.target.value)}
+                        aria-label="Work branch"
+                    />
+                </label>
+                <label className="flex flex-col gap-1">
+                    <span className="text-xs text-muted-foreground">
+                        Releases go to
+                    </span>
+                    <Input
+                        className="h-8 w-36 font-mono text-xs"
+                        value={release}
+                        placeholder="default branch"
+                        onChange={(e) => setRelease(e.target.value)}
+                        aria-label="Release branch"
+                    />
+                </label>
+                {changed && work.trim() !== '' && (
+                    <Button size="sm" variant="outline" onClick={submit}>
+                        Save branches
+                    </Button>
+                )}
+            </div>
+            {r && (
+                <a
+                    href={r.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-muted-foreground hover:underline"
+                >
+                    {r.state === 'open'
+                        ? `Release ${r.tag} waiting on its checks (PR #${r.number})`
+                        : r.state === 'merged'
+                          ? `Last release: ${r.tag}, ${r.title} (PR #${r.number})`
+                          : `Release PR #${r.number} was closed without merging`}
+                </a>
+            )}
+        </div>
     );
 }

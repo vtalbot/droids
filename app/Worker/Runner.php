@@ -74,8 +74,10 @@ class Runner
             } else {
                 File::ensureDirectoryExists($dir);
             }
+            $base = $this->baseRef($job, $dir);
             if ($kind === 'build') {
-                $this->git(['checkout', '-b', (string) $job['branch']], $dir);
+                // A new card starts from the work branch (develop) when the project has one.
+                $this->git(['checkout', '-b', (string) $job['branch'], ...($base !== 'origin/HEAD' ? [$base] : [])], $dir);
             } elseif ($kind === 'fix' || $kind === 'review') {
                 $this->git(['checkout', (string) $job['branch']], $dir); // the pull request's branch, from origin
             }
@@ -102,7 +104,7 @@ class Runner
                 return $this->finish($id, ['status' => 'failed', 'error' => $output->error ?: "The {$job['provider']} CLI exited with code {$exit}."], $output);
             }
 
-            $pushed = $build && $this->commitAndPush($job, $dir, $say);
+            $pushed = $build && $this->commitAndPush($job, $dir, $say, $base);
             $result = ['status' => 'succeeded', 'pushed' => $pushed];
             if ($memory !== null && is_file($file = $dir.'/'.Memory::FILE) && ($edited = (string) file_get_contents($file)) !== $memory) {
                 $result += ['memory' => $edited, 'memory_base' => $memory];
@@ -336,18 +338,37 @@ class Runner
         return $env; // the everyday login
     }
 
+    /**
+     * The remote branch card work starts from: the job's base (develop) when the clone
+     * has it, else the repository's default branch.
+     *
+     * @param  array<string, mixed>  $job
+     */
+    private function baseRef(array $job, string $dir): string
+    {
+        $base = is_string($job['base'] ?? null) ? trim($job['base']) : '';
+        if ($base === '' || empty($job['repo'])) {
+            return 'origin/HEAD';
+        }
+        try {
+            $this->git(['rev-parse', '--verify', '--quiet', "origin/{$base}"], $dir);
+
+            return "origin/{$base}";
+        } catch (\Throwable) {
+            return 'origin/HEAD';
+        }
+    }
+
     /** @param array<string, mixed> $job */
-    private function commitAndPush(array $job, string $dir, Closure $say): bool
+    private function commitAndPush(array $job, string $dir, Closure $say, string $base): bool
     {
         if (trim($this->git(['status', '--porcelain'], $dir)) !== '') {
             $this->git(['add', '-A'], $dir);
             $this->git(['commit', '-m', (string) $job['commit_message']], $dir);
         }
 
-        // A fix adds to a branch that is already pushed; a new build is measured against the default branch.
-        $base = ($job['kind'] ?? 'build') === 'fix'
-            ? "origin/{$job['branch']}"
-            : trim($this->git(['rev-parse', '--abbrev-ref', 'origin/HEAD'], $dir));
+        // A fix adds to a branch that is already pushed; a new build is measured against the work branch.
+        $base = ($job['kind'] ?? 'build') === 'fix' ? "origin/{$job['branch']}" : $base;
         $ahead = (int) trim($this->git(['rev-list', '--count', "{$base}..HEAD"], $dir));
         if ($ahead === 0) {
             $say('No changes to push');

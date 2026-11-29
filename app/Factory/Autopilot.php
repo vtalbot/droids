@@ -26,6 +26,7 @@ class Autopilot
         private RunQueue $runs,
         private Review $review,
         private RepositoryWriter $writer,
+        private Releases $releases,
     ) {}
 
     /** Times a Mechanic looks at the same task before leaving it to the person. */
@@ -34,10 +35,10 @@ class Autopilot
     /** Minutes between two looks of a project's Orchestrator. */
     public const ORCHESTRATE_EVERY = 10;
 
-    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int} what it started */
+    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int, released: int} what it started */
     public function tick(): array
     {
-        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate()];
+        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate(), 'released' => 0];
         foreach (Project::where('auto_triage', true)->orWhere('auto_build', true)->orWhere('auto_merge', true)->get() as $project) {
             if ($project->auto_triage && $this->triage($project)) {
                 $out['triage']++;
@@ -47,6 +48,11 @@ class Autopilot
             }
             if ($project->auto_build) {
                 $out['assigned'] += $this->build($project);
+            }
+            try {
+                $out['released'] += $this->releases->tick($project) !== null ? 1 : 0;
+            } catch (\Throwable $e) {
+                report($e); // GitHub being down must not stop the rest of the tick
             }
         }
 

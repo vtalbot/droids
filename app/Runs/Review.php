@@ -26,7 +26,8 @@ class Review
 
     public function __construct(private RepositoryWriter $writer, private Design $design, private Memory $memory) {}
 
-    public function prompt(Run $run): string
+    /** @param  string|null  $base  the branch the pull request merges into, else the repository's default */
+    public function prompt(Run $run, ?string $base = null): string
     {
         $run->loadMissing(['droid', 'task.project', 'task.pullRequest']);
         $droid = $run->droid;
@@ -47,10 +48,12 @@ class Review
             $lines = [...$lines, '', "These CI checks are failing on the pull request: {$failing}."];
         }
 
+        $ref = $base ? "origin/{$base}" : 'origin/HEAD';
+
         return implode("\n", [...$lines,
             '',
             'How to review:',
-            '- See the change with `git diff origin/HEAD...HEAD` and `git log origin/HEAD..HEAD`, and read the surrounding code.',
+            "- See the change with `git diff {$ref}...HEAD` and `git log {$ref}..HEAD`, and read the surrounding code.",
             '- Check that it solves the issue, that it is correct, that it has tests where the project has them, and that it follows the project\'s conventions.',
             '- Do not change, commit or push anything.',
             '- Ask for changes only for real problems: bugs, missing pieces of the issue, missing tests, broken conventions. Mention small things without blocking on them.',

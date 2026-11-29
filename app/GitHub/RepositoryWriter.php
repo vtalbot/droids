@@ -5,6 +5,7 @@ namespace App\GitHub;
 use App\Models\Milestone;
 use App\Models\Project;
 use App\Models\PullRequest;
+use App\Models\Release;
 use App\Models\Task;
 
 /** Writes factory actions back to a linked GitHub repository. */
@@ -78,7 +79,7 @@ class RepositoryWriter
     {
         [$owner, $repo] = $project->ownerAndName();
         $http = $this->github->forProject($project);
-        $base = (string) $http->get("/repos/{$owner}/{$repo}")->json('default_branch');
+        $base = $this->workBranch($project);
 
         $pull = $http->post("/repos/{$owner}/{$repo}/pulls", [
             'title' => $task->title,
@@ -88,6 +89,111 @@ class RepositoryWriter
         ])->json();
 
         return $this->sync->upsertPull($project, $pull);
+    }
+
+    /** The branch releases merge into: the project's choice, else the repository's default branch. */
+    public function releaseBranch(Project $project): string
+    {
+        if ($project->release_branch) {
+            return $project->release_branch;
+        }
+        [$owner, $repo] = $project->ownerAndName();
+
+        return (string) ($this->github->forProject($project)->get("/repos/{$owner}/{$repo}")->json('default_branch') ?: 'main');
+    }
+
+    /**
+     * The branch card pull requests merge into, created from the release branch
+     * when it does not exist yet. Falls back to the release branch when it cannot be made.
+     */
+    public function workBranch(Project $project): string
+    {
+        $release = $this->releaseBranch($project);
+        $work = trim((string) $project->work_branch);
+        if ($work === '' || $work === $release) {
+            return $release;
+        }
+
+        return $this->ensureBranch($project, $work, $release) ? $work : $release;
+    }
+
+    /** Whether $branch exists, creating it from the tip of $from when it does not. */
+    public function ensureBranch(Project $project, string $branch, string $from): bool
+    {
+        [$owner, $repo] = $project->ownerAndName();
+        // A missing branch is an answer here, not an error.
+        $http = $this->github->forProject($project)->throwIf(fn () => false);
+        if ($http->get("/repos/{$owner}/{$repo}/git/ref/heads/{$branch}")->successful()) {
+            return true;
+        }
+        $sha = $http->get("/repos/{$owner}/{$repo}/git/ref/heads/{$from}")->json('object.sha');
+        if (! is_string($sha) || $sha === '') {
+            return false;
+        }
+
+        return $http->post("/repos/{$owner}/{$repo}/git/refs", ['ref' => "refs/heads/{$branch}", 'sha' => $sha])->successful();
+    }
+
+    /** Commits on the work branch that the release branch does not have yet. */
+    public function unreleasedCommits(Project $project, string $work, string $release): int
+    {
+        [$owner, $repo] = $project->ownerAndName();
+        $response = $this->github->forProject($project)->throwIf(fn () => false)->get("/repos/{$owner}/{$repo}/compare/{$release}...{$work}");
+
+        return $response->successful() ? (int) $response->json('ahead_by') : 0;
+    }
+
+    /**
+     * Open the pull request that takes the work branch to the release branch.
+     *
+     * @return array<string, mixed> the pull request as GitHub returns it
+     */
+    public function openRelease(Project $project, string $work, string $release, string $title, string $body): array
+    {
+        [$owner, $repo] = $project->ownerAndName();
+
+        return $this->github->forProject($project)->post("/repos/{$owner}/{$repo}/pulls", [
+            'title' => $title,
+            'head' => $work,
+            'base' => $release,
+            'body' => $body,
+        ])->throw()->json();
+    }
+
+    /**
+     * A release pull request as GitHub has it now, with its checks.
+     *
+     * @return array{pull: array<string, mixed>, checks: list<array{name: string, state: string}>}
+     */
+    public function releaseState(Project $project, Release $release): array
+    {
+        [$owner, $repo] = $project->ownerAndName();
+        $http = $this->github->forProject($project);
+        $pull = $http->get("/repos/{$owner}/{$repo}/pulls/{$release->number}")->throw()->json();
+        $runs = $http->get("/repos/{$owner}/{$repo}/commits/{$pull['head']['sha']}/check-runs", ['per_page' => 100])->json('check_runs') ?? [];
+
+        return ['pull' => $pull, 'checks' => $this->sync->checks($runs)];
+    }
+
+    /**
+     * Merge a release with a merge commit, so the work and release branches keep one
+     * history, then tag it as a GitHub release.
+     */
+    public function mergeRelease(Project $project, Release $release, string $releaseBranch): void
+    {
+        [$owner, $repo] = $project->ownerAndName();
+        $http = $this->github->forProject($project);
+        $http->put("/repos/{$owner}/{$repo}/pulls/{$release->number}/merge", array_filter([
+            'merge_method' => 'merge',
+            'sha' => $release->head_sha,
+            'commit_title' => "{$release->title} (#{$release->number})",
+        ]))->throw();
+        $http->post("/repos/{$owner}/{$repo}/releases", [
+            'tag_name' => $release->tag,
+            'target_commitish' => $releaseBranch,
+            'name' => $release->title,
+            'body' => (string) $release->notes,
+        ])->throw();
     }
 
     public function merge(Project $project, PullRequest $pr): void

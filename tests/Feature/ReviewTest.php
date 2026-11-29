@@ -148,6 +148,7 @@ class ReviewTest extends TestCase
             'api.github.com/repos/vtalbot/droids/pulls/12' => Http::response($pull),
             'api.github.com/repos/vtalbot/droids/pulls' => Http::response($pull, 201),
             'api.github.com/repos/vtalbot/droids/commits/*' => Http::response(['check_runs' => []]),
+            'api.github.com/repos/vtalbot/droids/git/ref/heads/develop' => Http::response(['object' => ['sha' => 'dev1']]),
             'api.github.com/repos/vtalbot/droids' => Http::response(['default_branch' => 'main']),
         ]);
 

@@ -196,7 +196,7 @@ class RepositorySync
      * @param  array<int, array<string, mixed>>  $runs
      * @return list<array{name: string, state: string, dur?: string, job?: int|null, url?: string|null}>
      */
-    private function checks(array $runs): array
+    public function checks(array $runs): array
     {
         $out = [];
         foreach ($runs as $run) {
