@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property bool $auto_triage the project's Planner triages the Ideas column
  * @property bool $auto_build idle builders on the project take cards from Ready for droids
  * @property bool $auto_merge the autopilot merges approved pull requests with passing checks
+ * @property bool $auto_plan the Product Owner plans cards and the Producer proposes what comes next, on their own
  * @property string $work_branch card pull requests merge here (develop by default)
  * @property string|null $release_branch releases merge here; null is the repository's default branch
  * @property Carbon|null $created_at
@@ -39,7 +40,7 @@ class Project extends Model
     protected $guarded = [];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['work_branch' => 'develop'];
+    protected $attributes = ['work_branch' => 'develop', 'auto_plan' => true];
 
     protected function casts(): array
     {
@@ -52,6 +53,7 @@ class Project extends Model
             'auto_triage' => 'boolean',
             'auto_build' => 'boolean',
             'auto_merge' => 'boolean',
+            'auto_plan' => 'boolean',
         ];
     }
 

@@ -253,6 +253,7 @@ class FactoryState
             'linked' => $p->isLinked(),
             'autoTriage' => $p->auto_triage,
             'autoBuild' => $p->auto_build,
+            'autoPlan' => $p->auto_plan,
             'autoMerge' => $p->auto_merge,
             'workBranch' => $p->work_branch,
             'releaseBranch' => $p->release_branch,

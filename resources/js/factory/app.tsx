@@ -261,20 +261,31 @@ export default function FactoryApp({
         setTaskKey(null);
         setChat({ droid: id });
     };
-    const propose = (pid: string) => {
-        const pl =
-            store.droids.find((d) => d.role === 'Planner') ?? store.droids[0];
-        setChat({ droid: pl.id, plan: pid, propose: true });
-    };
-    const reflect = (id: string) => setChat({ droid: id, reflect: true });
-    const planWith = (pid: string) => {
-        const pl =
+    // The person talks to the project's Producer about what comes next, and
+    // to its Product Owner to plan cards; either one stands in for the other.
+    const seat = (pid: string, ...levels: number[]) => {
+        for (const level of levels) {
+            const d = store.droids.find(
+                (x) => x.project === pid && x.level === level && !x.temporary,
+            );
+            if (d) return d;
+        }
+        return (
             store.droids.find(
                 (d) => d.project === pid && d.role === 'Planner',
             ) ??
             store.droids.find((d) => d.role === 'Planner') ??
-            store.droids[0];
-        setChat({ droid: pl.id, plan: pid });
+            store.droids[0]
+        );
+    };
+    const propose = (pid: string) => {
+        const pr = seat(pid, 3, 2);
+        if (pr) setChat({ droid: pr.id, plan: pid, propose: true });
+    };
+    const reflect = (id: string) => setChat({ droid: id, reflect: true });
+    const planWith = (pid: string) => {
+        const po = seat(pid, 2, 3);
+        if (po) setChat({ droid: po.id, plan: pid });
     };
     const [assembleOpen, setAssembleOpen] = useState(false);
     const [assembleRole, setAssembleRole] = useState('Builder');
@@ -304,12 +315,7 @@ export default function FactoryApp({
     };
     const discuss = (pid: string) => {
         const dr =
-            store.droids.find(
-                (d) => d.project === pid && d.role === 'Planner',
-            ) ??
-            store.droids.find((d) => d.project === pid) ??
-            store.droids.find((d) => d.role === 'Planner') ??
-            store.droids[0];
+            seat(pid, 3, 2) ?? store.droids.find((d) => d.project === pid);
         if (!dr) {
             toast.info(
                 'Assemble a droid first: it answers questions about the project.',

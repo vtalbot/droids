@@ -67,6 +67,7 @@ class ProjectController extends Controller
             'auto_triage' => ['sometimes', 'boolean'],
             'auto_build' => ['sometimes', 'boolean'],
             'auto_merge' => ['sometimes', 'boolean'],
+            'auto_plan' => ['sometimes', 'boolean'],
             'work_branch' => ['sometimes', 'required', 'string', 'max:100', self::BRANCH],
             'release_branch' => ['sometimes', 'nullable', 'string', 'max:100', self::BRANCH],
         ]);
