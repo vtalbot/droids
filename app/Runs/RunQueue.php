@@ -376,6 +376,7 @@ class RunQueue
 
             match ($result['status']) {
                 'limited' => $this->limited($run, $result['limited_until'] ?? null, $result['error'] ?? null),
+                'interrupted' => $this->interrupted($run),
                 'succeeded' => $this->succeeded($run, (bool) ($result['pushed'] ?? false), $result['design'] ?? null),
                 default => $this->failed($run, $result['error'] ?? 'The run failed.'),
             };
@@ -405,6 +406,16 @@ class RunQueue
             return;
         }
         $run->droid->fill(['status' => 'working', 'step' => "{$run->subscription?->name} hit its limit, waiting for another subscription", 'progress' => 0]);
+    }
+
+    /** The worker was stopped or restarted mid-run: queue the run again, without counting the attempt. */
+    private function interrupted(Run $run): void
+    {
+        $run->fill(['status' => 'queued', 'worker_id' => null, 'subscription_id' => null, 'started_at' => null, 'error' => null, 'attempts' => max(0, $run->attempts - 1)]);
+        if ($run->isConversation()) {
+            return;
+        }
+        $run->droid->fill(['status' => 'working', 'step' => 'The worker restarted, waiting to pick this up again', 'progress' => 0]);
     }
 
     /** @param list<array{path: string, content: string}>|null $design the design folder a designer run sent back */

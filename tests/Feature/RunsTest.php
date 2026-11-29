@@ -252,6 +252,23 @@ class RunsTest extends TestCase
         $this->assertSame('claude-pro', $this->claim()->json('run.subscription.slug'));
     }
 
+    public function test_a_restarted_worker_hands_its_run_back_to_the_queue(): void
+    {
+        $this->assign();
+        Http::fake($this->github());
+        $id = $this->claim()->json('run.id');
+
+        $this->withToken($this->token)->postJson("/api/worker/runs/{$id}/finish", [
+            'status' => 'interrupted', 'error' => 'The worker stopped before the run finished.',
+        ])->assertOk()->assertJsonPath('status', 'queued');
+
+        $run = Run::findOrFail($id);
+        $this->assertSame(0, $run->attempts, 'an interrupted run does not use up an attempt');
+        $this->assertNull($run->worker_id);
+        $this->assertSame('working', $this->droid->fresh()->status);
+        $this->assertSame($id, $this->claim()->json('run.id'), 'the next claim picks it up again');
+    }
+
     public function test_a_failed_run_blocks_the_droid(): void
     {
         $this->assign();

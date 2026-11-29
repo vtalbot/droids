@@ -29,9 +29,24 @@ class Work extends Command
     {
         $reported = 0;
         $looked = 0;
+        $stopping = false;
+        // A restart (systemd, launchd, `droids:service restart`) or Ctrl+C: hand any run in progress
+        // back to the queue, then exit. A second signal exits right away.
+        $this->trap(extension_loaded('pcntl') ? [SIGTERM, SIGINT, SIGHUP] : [], function (int $signal) use (&$stopping, $runner) {
+            if ($stopping) {
+                exit(130);
+            }
+            $stopping = true;
+            $runner->stop();
+            $this->newLine();
+            $this->warn('Stopping the worker...');
+        });
         $this->info('Droids worker started. Signed in to: '.(implode(', ', Runner::signedIn()) ?: 'no subscriptions yet'));
 
         do {
+            if ($stopping) {
+                break;
+            }
             if (time() - $reported >= self::USAGE_EVERY) {
                 $reported = time();
                 $this->reportUsage($client, $usage);
@@ -53,7 +68,7 @@ class Work extends Command
 
                     return self::SUCCESS;
                 }
-                sleep(max(1, (int) $this->option('sleep')));
+                sleep(max(1, (int) $this->option('sleep'))); // a signal cuts this short
 
                 continue;
             }
@@ -66,6 +81,10 @@ class Work extends Command
             $this->info("Run #{$job['id']} {$result['status']}".(! empty($result['error']) ? ": {$result['error']}" : ''));
             $reported = 0; // the run used some of the limits: report again
         } while (! $this->option('once'));
+
+        if ($stopping) {
+            $this->info('Droids worker stopped.');
+        }
 
         return self::SUCCESS;
     }

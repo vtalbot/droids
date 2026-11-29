@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Worker\AgentOutput;
+use Illuminate\Console\Signals;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -130,6 +131,29 @@ SH);
 
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/finish') && $r['status'] === 'limited'
             && str_starts_with((string) $r['limited_until'], '2026-11-18'));
+    }
+
+    public function test_stopping_the_worker_mid_run_hands_the_run_back(): void
+    {
+        if (! extension_loaded('pcntl')) {
+            $this->markTestSkipped('needs pcntl');
+        }
+        $this->fakeServer();
+        // The CLI plays systemd: it tells the worker (its parent) to stop, then keeps working.
+        $this->stubCli('kill -TERM $PPID; sleep 30');
+
+        Signals::resolveAvailabilityUsing(fn () => true); // Laravel leaves traps off in tests
+        $started = microtime(true);
+        try {
+            $this->artisan('droids:work')->assertSuccessful(); // no --once: the signal ends the loop
+        } finally {
+            Signals::resolveAvailabilityUsing(fn () => false);
+        }
+
+        $this->assertLessThan(20, microtime(true) - $started, 'the agent was stopped, not waited for');
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/finish') && $r['status'] === 'interrupted');
+        $this->assertCount(1, Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/claim')), 'no second claim after the signal');
+        $this->assertDirectoryDoesNotExist("{$this->root}/work/run-5");
     }
 
     public function test_a_crashing_cli_fails_the_run_with_its_error(): void
