@@ -70,6 +70,20 @@ class RepositoryWriter
     }
 
     /**
+     * Change a GitHub milestone: title, description, due_on (YYYY-MM-DD, or null to clear) and state (open or closed).
+     *
+     * @param  array{title?: string, description?: string|null, due_on?: string|null, state?: string}  $fields
+     */
+    public function updateMilestone(Project $project, int $number, array $fields): void
+    {
+        [$owner, $repo] = $project->ownerAndName();
+        if (array_key_exists('due_on', $fields)) {
+            $fields['due_on'] = $fields['due_on'] ? $fields['due_on'].'T23:59:59Z' : null;
+        }
+        $this->github->forProject($project)->patch("/repos/{$owner}/{$repo}/milestones/{$number}", $fields)->throw();
+    }
+
+    /**
      * Post a review on a pull request, with optional inline comments on the new side of the diff.
      *
      * @param  list<array{path: string, line: int, body: string}>  $comments
@@ -144,13 +158,13 @@ class RepositoryWriter
         return $http->post("/repos/{$owner}/{$repo}/git/refs", ['ref' => "refs/heads/{$branch}", 'sha' => $sha])->successful();
     }
 
-    /** Commits on the work branch that the release branch does not have yet. */
-    public function unreleasedCommits(Project $project, string $work, string $release): int
+    /** Commits on the work branch that the release branch does not have yet, or null when GitHub could not compare them. */
+    public function unreleasedCommits(Project $project, string $work, string $release): ?int
     {
         [$owner, $repo] = $project->ownerAndName();
         $response = $this->github->forProject($project)->throwIf(fn () => false)->get("/repos/{$owner}/{$repo}/compare/{$release}...{$work}");
 
-        return $response->successful() ? (int) $response->json('ahead_by') : 0;
+        return $response->successful() ? (int) $response->json('ahead_by') : null;
     }
 
     /**

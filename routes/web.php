@@ -29,6 +29,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('projects/{project:slug}/tasks/{number}/fix', [Factory\TaskController::class, 'fix'])->whereNumber('number')->name('tasks.fix');
         Route::post('projects/{project:slug}/tasks/{number}/assign', [Factory\TaskController::class, 'assign'])->whereNumber('number')->name('tasks.assign');
         Route::post('projects/{project:slug}/milestones', [Factory\RoadmapController::class, 'storeMilestone'])->name('milestones.store');
+        Route::patch('milestones/{milestone}', [Factory\RoadmapController::class, 'updateMilestone'])->name('milestones.update');
         Route::post('milestones/{milestone}/features', [Factory\RoadmapController::class, 'storeFeature'])->name('features.store');
 
         Route::get('cloud/applications', [Factory\CloudController::class, 'applications'])->name('cloud.applications');

@@ -40,7 +40,7 @@ class FactoryState
     /** @return array<string, mixed> */
     public function toArray(): array
     {
-        $projects = Project::with(['milestones.features.tasks'])->orderBy('id')->get();
+        $projects = Project::with(['milestones.features.tasks', 'milestones.releases'])->orderBy('id')->get();
         $droids = Droid::with(['project', 'task'])->orderBy('id')->get();
         $tasks = Task::with(['project', 'builder', 'reviewer'])->orderBy('position')->orderBy('id')->get();
 
@@ -91,7 +91,7 @@ class FactoryState
                 'deciding' => isset($deciding[$t->id]) ? ($droidSlugs[$deciding[$t->id]] ?? null) : null,
             ], fn ($v) => $v !== null))->values(),
             'prs' => $this->pullRequests($slugs),
-            'roadmap' => $projects->mapWithKeys(fn (Project $p) => [$p->slug => $p->milestones->map(fn (Milestone $m) => $this->milestone($m))->values()]),
+            'roadmap' => $projects->mapWithKeys(fn (Project $p) => [$p->slug => $p->milestones->map(fn (Milestone $m) => $this->milestone($p, $m))->values()]),
             'subs' => $this->subscriptions(),
             'paused' => Subscription::where('enabled', false)->pluck('slug')->mapWithKeys(fn ($s) => [$s => true]),
             'schedule' => $this->schedule(),
@@ -272,13 +272,23 @@ class FactoryState
     }
 
     /** @return array<string, mixed> */
-    private function milestone(Milestone $m): array
+    private function milestone(Project $p, Milestone $m): array
     {
+        $release = $m->releases->first(fn ($r) => $r->state !== 'closed');
+
         return [
             'id' => 'm'.$m->id,
             'name' => $m->name,
             'due' => $m->due_on?->format('M j') ?? '',
+            'dueOn' => $m->due_on?->toDateString(),
             'state' => $m->state,
+            'release' => $release ? [
+                'number' => $release->number,
+                'tag' => $release->tag,
+                'state' => $release->state,
+                'url' => "https://github.com/{$p->repo}/pull/{$release->number}",
+                'checks' => collect($release->checks ?? [])->countBy('state')->all(),
+            ] : null,
             'goal' => $m->goal ?? '',
             'features' => $m->features->map(fn ($f) => [
                 'id' => 'f'.$f->id,

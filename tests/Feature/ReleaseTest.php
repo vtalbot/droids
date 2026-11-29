@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Factory\Releases;
+use App\GitHub\RepositorySync;
 use App\Models\ChatMessage;
 use App\Models\Droid;
 use App\Models\GithubApp;
@@ -103,14 +104,55 @@ class ReleaseTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_nothing_to_release_opens_nothing(): void
+    public function test_a_finished_milestone_already_on_the_release_branch_ships_and_the_next_one_starts(): void
     {
+        $this->milestone->update(['github_number' => 3]);
+        $next = $this->project->milestones()->create(['name' => 'Accounts', 'state' => 'planned', 'position' => 2, 'due_on' => '2026-12-20']);
         Http::fake($this->github([
             'api.github.com/repos/vtalbot/droids/compare/main...develop' => Http::response(['ahead_by' => 0]),
+            'api.github.com/repos/vtalbot/droids/milestones/3' => Http::response(['number' => 3, 'state' => 'closed']),
+        ]));
+
+        $this->assertSame('shipped', app(Releases::class)->tick($this->project));
+
+        $this->assertSame(0, Release::count());
+        $this->assertSame('done', $this->milestone->fresh()->state);
+        $this->assertSame('active', $next->fresh()->state);
+        Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/milestones/3') && $r['state'] === 'closed');
+        $this->assertTrue(ChatMessage::where('topic', 'discuss:droids')->where('payload->text', 'like', '%marked it shipped%')->exists());
+    }
+
+    public function test_a_failed_branch_compare_ships_nothing(): void
+    {
+        Http::fake($this->github([
+            'api.github.com/repos/vtalbot/droids/compare/main...develop' => Http::response(['message' => 'Server error'], 500),
         ]));
 
         $this->assertNull(app(Releases::class)->tick($this->project));
+        $this->assertSame('active', $this->milestone->fresh()->state);
         $this->assertSame(0, Release::count());
+    }
+
+    public function test_releases_open_without_autopilot_and_wait_for_a_merge(): void
+    {
+        $this->project->update(['auto_build' => false, 'auto_merge' => false]);
+        Http::fake($this->github([
+            'api.github.com/repos/vtalbot/droids/compare/main...develop' => Http::response(['ahead_by' => 2]),
+            'api.github.com/repos/vtalbot/droids/pulls' => Http::response($this->releasePull(), 201),
+        ]));
+
+        $this->assertSame('opened', app(Releases::class)->tick($this->project));
+        $this->assertTrue(ChatMessage::where('payload->text', 'like', '%Auto-merge is off%')->exists());
+    }
+
+    public function test_a_shipped_milestone_stays_shipped_when_github_still_has_it_open(): void
+    {
+        $this->milestone->update(['github_number' => 3, 'state' => 'done']);
+        $this->openRelease()->update(['state' => 'merged']);
+
+        app(RepositorySync::class)->upsertMilestone($this->project, ['number' => 3, 'title' => 'Dark mode', 'description' => '', 'state' => 'open']);
+
+        $this->assertSame('done', $this->milestone->fresh()->state);
     }
 
     private function openRelease(): Release
@@ -140,6 +182,37 @@ class ReleaseTest extends TestCase
             && $r['tag_name'] === 'v2026.11.29' && $r['target_commitish'] === 'main');
         $this->assertSame('merged', Release::sole()->state);
         $this->assertSame('done', $this->milestone->fresh()->state);
+    }
+
+    public function test_a_merged_release_closes_its_github_milestone(): void
+    {
+        $this->milestone->update(['github_number' => 3]);
+        $this->project->update(['auto_merge' => false]);
+        $this->openRelease();
+        Http::fake($this->github([
+            'api.github.com/repos/vtalbot/droids/pulls/40' => Http::response($this->releasePull(['state' => 'closed', 'merged_at' => '2026-11-29T11:30:00Z'])),
+            'api.github.com/repos/vtalbot/droids/commits/dev1/check-runs*' => Http::response(['check_runs' => []]),
+            'api.github.com/repos/vtalbot/droids/milestones/3' => Http::response(['number' => 3, 'state' => 'closed']),
+        ]));
+
+        $this->assertSame('merged', app(Releases::class)->tick($this->project));
+        Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/milestones/3') && $r['state'] === 'closed');
+    }
+
+    public function test_a_linked_milestone_edit_updates_github(): void
+    {
+        $this->milestone->update(['github_number' => 3]);
+        Http::fake($this->github([
+            'api.github.com/repos/vtalbot/droids/milestones/3' => Http::response(['number' => 3]),
+        ]));
+
+        $this->actingAs(User::factory()->create())
+            ->patchJson("/factory/milestones/{$this->milestone->id}", ['name' => 'Dark mode v2', 'due_on' => '2026-12-24', 'goal' => 'Easy on the eyes'])
+            ->assertOk();
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'PATCH' && str_ends_with($r->url(), '/milestones/3')
+            && $r['title'] === 'Dark mode v2' && $r['due_on'] === '2026-12-24T23:59:59Z' && $r['description'] === 'Easy on the eyes' && ! isset($r['state']));
+        $this->assertSame('2026-12-24', $this->milestone->fresh()->due_on?->toDateString());
     }
 
     public function test_a_release_with_failing_checks_stays_open(): void

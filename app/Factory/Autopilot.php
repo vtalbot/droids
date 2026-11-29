@@ -53,6 +53,10 @@ class Autopilot
             if ($project->auto_build) {
                 $out['assigned'] += $this->build($project);
             }
+        }
+        // Milestones ship on every linked project, autopilot or not: a finished one
+        // gets its release PR (merged by itself only with auto-merge on).
+        foreach (Project::whereNotNull('github_installation_id')->get() as $project) {
             try {
                 $out['released'] += $this->releases->tick($project) !== null ? 1 : 0;
             } catch (\Throwable $e) {

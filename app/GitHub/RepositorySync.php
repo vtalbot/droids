@@ -44,7 +44,7 @@ class RepositorySync
             $this->upsertPull($project, $pull, withDetails: $pull['state'] === 'open');
         }
 
-        $this->ensureActiveMilestone($project);
+        $project->ensureActiveMilestone();
         $project->forceFill(['synced_at' => now()])->save();
     }
 
@@ -59,7 +59,8 @@ class RepositorySync
         ]);
         if ($m['state'] === 'closed') {
             $milestone->state = 'done';
-        } elseif (! $milestone->exists || $milestone->state === 'done') {
+        } elseif (! $milestone->exists || ($milestone->state === 'done' && ! $milestone->releases()->where('state', 'merged')->exists())) {
+            // Reopened on GitHub. A milestone that shipped with a release stays shipped.
             $milestone->state = 'planned';
         }
         if (! $milestone->exists) {
@@ -259,15 +260,5 @@ class RepositorySync
             in_array('approved', $states, true) => 'approved',
             default => 'open',
         };
-    }
-
-    private function ensureActiveMilestone(Project $project): void
-    {
-        if ($project->milestones()->where('state', 'active')->exists()) {
-            return;
-        }
-        $project->milestones()->where('state', 'planned')
-            ->orderByRaw('due_on is null')->orderBy('due_on')->orderBy('position')
-            ->first()?->update(['state' => 'active']);
     }
 }
