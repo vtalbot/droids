@@ -77,6 +77,8 @@ export type Issue = {
     question?: string | null;
     /** The crew role the question went to, or null when it waits on the person. */
     questionFor?: string | null;
+    /** The droid above deciding what happens to the card after its droid handed it up. */
+    deciding?: string | null;
     /** Card numbers in the same project that must be merged before a droid builds this one. */
     blockedBy?: number[];
     /** Set by the triage droid or the person; builders take the highest first. */

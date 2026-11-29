@@ -6,6 +6,7 @@ use App\GitHub\RepositoryWriter;
 use App\Http\Controllers\Factory\DroidController;
 use App\Models\Activity;
 use App\Models\Droid;
+use App\Models\Escalation;
 use App\Models\Project;
 use App\Models\Run;
 use App\Models\Task;
@@ -27,6 +28,7 @@ class Autopilot
         private Review $review,
         private RepositoryWriter $writer,
         private Releases $releases,
+        private Escalations $escalations,
     ) {}
 
     /** Times a Mechanic looks at the same task before leaving it to the person. */
@@ -35,10 +37,10 @@ class Autopilot
     /** Minutes between two looks of a project's Orchestrator. */
     public const ORCHESTRATE_EVERY = 10;
 
-    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int, released: int} what it started */
+    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int, released: int, decide: int} what it started */
     public function tick(): array
     {
-        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate(), 'released' => 0];
+        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate(), 'released' => 0, 'decide' => $this->escalations->tick()];
         foreach (Project::where('auto_triage', true)->orWhere('auto_build', true)->orWhere('auto_merge', true)->get() as $project) {
             if ($project->auto_triage && $this->triage($project)) {
                 $out['triage']++;
@@ -275,8 +277,13 @@ class Autopilot
             if ($since && $since->gt(now()->subMinutes(self::STUCK_MINUTES))) {
                 continue;
             }
-            $this->runs->release($builder);
-            Activity::create(['droid_id' => $builder->id, 'text' => "Let go of #{$task->number} after being ".($builder->status === 'blocked' ? 'blocked' : 'stuck').' for a while, so another droid can take it']);
+            $why = $builder->status === 'blocked' ? 'blocked' : 'stuck';
+            Activity::create(['droid_id' => $builder->id, 'text' => "Let go of #{$task->number} after being {$why} for a while and handed it up"]);
+            $this->escalations->open($project, $task, $builder, 'blocked',
+                "{$builder->unit} {$builder->name} was {$why} on this card for ".self::STUCK_MINUTES.' minutes: '.($builder->step ?: 'no detail'));
+            if ($builder->fresh()?->task_id === $task->id) {
+                $this->runs->release($builder);
+            }
             $dropped++;
         }
 
@@ -332,6 +339,9 @@ class Autopilot
             /** @var Task $task */
             if ($task->openBlockers()) {
                 continue; // waits until the cards it depends on are merged
+            }
+            if (Escalation::where('task_id', $task->id)->whereIn('status', Escalation::PENDING)->exists()) {
+                continue; // a seat above decides what happens to it first; a parked card is free to try again
             }
             // A droid that failed or let go of this card lately leaves it to another one.
             $gaveUp = Run::where('task_id', $task->id)->whereIn('kind', ['build', 'fix'])->where('created_at', '>', now()->subHours(2))

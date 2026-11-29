@@ -1883,14 +1883,24 @@ function Board({
                                                         .join(', ')}
                                                 </p>
                                             )}
-                                        {i.question && i.col === 'backlog' && (
-                                            <p className="rounded-md bg-needs/10 px-2 py-1 text-xs text-needs">
-                                                {i.questionFor
-                                                    ? `Asked the ${i.questionFor}: `
-                                                    : 'Question for you: '}
-                                                {i.question}
+                                        {i.deciding && (
+                                            <p className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+                                                Deciding:{' '}
+                                                {store.droids.find(
+                                                    (d) => d.id === i.deciding,
+                                                )?.name ?? 'a droid above'}
                                             </p>
                                         )}
+                                        {i.question &&
+                                            i.col === 'backlog' &&
+                                            !i.deciding && (
+                                                <p className="rounded-md bg-needs/10 px-2 py-1 text-xs text-needs">
+                                                    {i.questionFor
+                                                        ? `Asked the ${i.questionFor}: `
+                                                        : 'Question for you: '}
+                                                    {i.question}
+                                                </p>
+                                            )}
                                         {store.prs[`${i.project}:${i.n}`] && (
                                             <PrChip
                                                 pr={

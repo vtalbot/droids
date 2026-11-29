@@ -58,7 +58,7 @@ class AutopilotTest extends TestCase
         $this->assertStringContainsString('"priority"', $job['prompt']);
         $this->assertSame(['backlog', 'Which page is slow?'], array_values($this->project->tasks()->where('number', 2)->first(['column', 'question'])->toArray()));
         $chat = $this->getJson('/factory/state')->json('store.chats')['discuss:droids'];
-        $this->assertSame('Moved #1. For #2: which page is slow?', end($chat)['text']);
+        $this->assertContains('Moved #1. For #2: which page is slow?', array_column($chat, 'text'));
 
         app(Autopilot::class)->tick();
         $this->assertSame(1, Run::count(), 'nothing new to triage');

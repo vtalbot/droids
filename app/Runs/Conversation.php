@@ -2,6 +2,7 @@
 
 namespace App\Runs;
 
+use App\Factory\Escalations;
 use App\Factory\Hierarchy;
 use App\GitHub\RepositoryWriter;
 use App\Http\Controllers\Factory\CloudVariableController;
@@ -119,6 +120,8 @@ class Conversation
             'suggest' => $this->suggestContext($run),
             'unblock' => $this->unblockContext($run),
             'orchestrate' => app(Orchestration::class)->context($run),
+            'decide' => app(Escalations::class)->context($run),
+            'consult' => app(Escalations::class)->consultContext($run),
             default => $project ? $this->discussContext($project) : $this->chatContext($droid),
         }];
         if (! $design) {
@@ -133,7 +136,7 @@ class Conversation
 
         return implode("\n", [...$lines,
             '',
-            'The person now says:',
+            in_array($run->kind, ['decide', 'consult'], true) ? 'Your task:' : 'The person now says:',
             (string) $run->input,
             '',
             'Answer with one JSON object and nothing else: no code fence, no text around it. Its shape:',
@@ -346,19 +349,23 @@ class Conversation
             'propose' => '{"message": "...", "reasoning": "...", "proposals": [{"kind": "feature" or "milestone", "title": "...", "why": "...", "effort": "...", "engine": "claude" or "codex"}], "next": ["..."]}',
             'reflect' => '{"message": "...", "reasoning": "...", "good": ["..."], "improve": ["..."], "rules": ["..."]}',
             'unblock' => '{"message": "...", "reasoning": "...", "action": "retry" or "model" or "ask", "model": "..." or null}',
-            'orchestrate' => '{"message": "...", "reasoning": "...", "unassign": [{"droid": "CL-03", "why": "..."}], "assign": [{"number": 12, "droid": "CX-02", "as": "builder" or "reviewer"}], "ask": [{"number": 12, "to": "CL-04", "question": "..."}], "models": [{"droid": "CL-03", "model": "...", "why": "..."}], "skills": [{"droid": "CL-03", "rule": "..."}]}',
+            'orchestrate' => '{"message": "...", "reasoning": "...", "unassign": [{"droid": "CL-03", "why": "..."}], "assign": [{"number": 12, "droid": "CX-02", "as": "builder" or "reviewer"}], "ask": [{"number": 12, "to": "CL-04", "question": "..."}], "escalate": [{"number": 12, "problem": "...", "options": [{"option": "...", "tradeoffs": "..."}], "recommend": 0}], "models": [{"droid": "CL-03", "model": "...", "why": "..."}], "skills": [{"droid": "CL-03", "rule": "..."}]}',
+            'decide' => '{"message": "...", "reasoning": "...", "decisions": [{"id": 4, "verb": "decide", "answer": "...", "option": 0}, {"id": 5, "verb": "escalate", "recommendation": "..."}], "remember": [{"scope": "project" or "department" or "level", "text": "...", "level": 0}]}',
             'triage' => '{"message": "...", "reasoning": "...", "ready": [{"number": 12, "priority": "high", "criteria": "- ...\\n- ...", "blocked_by": [9]}], "questions": [{"number": 13, "priority": "medium", "to": "person" or a crew role, "question": "..."}]}',
             'recruit' => '{"message": "...", "reasoning": "...", "candidates": [{"name": "...", "role": "...", "provider": "claude" or "codex", "model": "...", "pitch": "...", "why": "...", "instructions": "..."}]}',
             default => '{"message": "...", "reasoning": "..."}',
         };
 
         // Every run with a project can add to its shared memory.
-        return $memory && $kind !== 'design' ? substr($shape, 0, -1).', "remember": ["..."]}' : $shape;
+        return $memory && ! in_array($kind, ['design', 'decide'], true) ? substr($shape, 0, -1).', "remember": ["..."]}' : $shape;
     }
 
     /** @return list<string> */
     private function history(Run $run): array
     {
+        if (in_array($run->kind, ['decide', 'consult'], true)) {
+            return []; // decisions and consults start fresh
+        }
         $topic = self::storedTopic((string) $run->topic);
         // A project discussion is one thread, whichever droid answers.
         $messages = ChatMessage::when(! str_starts_with((string) $topic, 'discuss:'), fn ($q) => $q->where('droid_id', $run->droid_id))
@@ -403,6 +410,17 @@ class Conversation
 
             return;
         }
+        if ($run->kind === 'decide') {
+            app(Escalations::class)->apply($run, is_array($data) ? $data : []);
+
+            return;
+        }
+        if ($run->kind === 'consult') {
+            $raw = trim((string) $run->summary);
+            app(Escalations::class)->consulted($run, is_array($data) && is_string($data['message'] ?? null) ? $data['message'] : $raw);
+
+            return;
+        }
         if ($run->kind === 'answer') {
             $raw = trim((string) $run->summary);
             $said = is_array($data) && is_string($data['message'] ?? null) ? $data['message'] : ($raw !== '' && ! is_array($data) ? $raw : null);
@@ -438,7 +456,7 @@ class Conversation
             'plan' => $slug && ($items = $this->drafts($data['drafts'] ?? null)) ? $this->say($run, 'drafts', ['project' => $slug, 'items' => $items]) : null,
             'propose' => $slug && ($items = $this->proposals($data['proposals'] ?? null)) ? $this->say($run, 'proposals', ['project' => $slug, 'items' => $items]) : null,
             'chat' => $slug ? $this->sayActions($run, $slug, $data) : null,
-            'triage' => $run->project ? $this->triaged($run->project, $data) : null,
+            'triage' => $run->project ? $this->triaged($run->project, $data, $run->droid) : null,
             'recruit' => ($items = $this->candidates($data['candidates'] ?? null)) ? $this->say($run, 'candidates', ['items' => $items]) : null,
             'reflect' => $this->say($run, 'retro', [
                 'provider' => $run->droid->provider,
@@ -514,6 +532,9 @@ class Conversation
 
     public function failed(Run $run, string $error): void
     {
+        if (in_array($run->kind, ['decide', 'consult'], true)) {
+            return; // the next autopilot tick hands it to the seat above
+        }
         $this->say($run, 'agent', ['text' => "I couldn't answer: {$error}"]);
     }
 
@@ -749,8 +770,8 @@ class Conversation
             '- Not ready: something is missing. Put one short, specific question in "questions". Do not ask what you can find in the code yourself.',
             ...($roles !== '' ? [
                 "  Send it to the droid who can answer from the code, the design or the plan: put its role in \"to\". On the crew: {$roles}. The Planner knows scope and the plan, the Designer the screens and flows, a Builder or Reviewer the technical approach, a Copywriter names and wording.",
-                '  Put "person" in "to" only for what only the person can decide: business rules, pricing, priorities between goals, taste, or anything a droid answered with "only you can decide".',
-            ] : ['  Put "person" in "to": there is no other droid on the crew to ask.']),
+                '  Put "person" in "to" for what no crew droid can answer: business rules, pricing, priorities between goals, taste. It goes up the droid hierarchy (Product Owner, Producer, Director, CEO), which decides; the person is not asked.',
+            ] : ['  Put "person" in "to": there is no other droid on the crew to ask, so it goes up the droid hierarchy, which decides.']),
             'When a card cannot be built until another open card is merged (it builds on its code, its data or its screens), list those card numbers in "blocked_by". It can still be ready: builders wait for the cards it depends on. Leave it empty for cards that only touch the same area.',
             'Give every card a "priority": urgent (broken in production or blocking other work), high (on the active milestone\'s critical path), medium (planned work), or low (nice to have). Builders take the highest priority first. Keep a priority the person set unless the discussion changes it.',
             'A card you asked about before is ready once the conversation or the droid you asked answers it.',
@@ -759,7 +780,7 @@ class Conversation
     }
 
     /** @param array<string, mixed> $data */
-    private function triaged(Project $project, array $data): void
+    private function triaged(Project $project, array $data, ?Droid $triager = null): void
     {
         $candidates = self::triageCandidates($project)->keyBy('number');
         foreach (is_array($data['ready'] ?? null) ? $data['ready'] : [] as $r) {
@@ -791,6 +812,9 @@ class Conversation
                         'input' => $question,
                         'status' => 'queued',
                     ]);
+                } else {
+                    // Nobody on the crew can answer: the seat above decides, never the person.
+                    app(Escalations::class)->open($project, $task, $triager, 'question', $question);
                 }
             }
         }

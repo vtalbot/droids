@@ -3,6 +3,7 @@
 namespace App\Runs;
 
 use App\Factory\AssignDroid;
+use App\Factory\Escalations;
 use App\Http\Controllers\Factory\DroidController;
 use App\Models\Activity;
 use App\Models\ChatMessage;
@@ -119,7 +120,8 @@ class Orchestration
             'What you can do, each in its list. Leave a list empty when nothing needs changing: doing nothing is a good answer.',
             '- "unassign": take a droid off its card, which goes back to Ready. Do it when the droid holds a card whose blockers are not merged, when it stopped and another droid is a better fit, or when it is stuck and nobody can help it.',
             '- "assign": put a droid on a card "as" builder (a Builder, Fixer, Docs or Tester droid, on a Ready card whose blockers are all merged) or reviewer (a Reviewer, never the card\'s own builder). Never assign a card still in Ideas or one that waits on an open card. A droid busy on another card is left alone, unless it is stuck there.',
-            '- "ask": when a builder stopped with a question, send it to the crew droid that can answer, by unit: the Planner for scope and priorities, the Designer for screens and styles, a Reviewer or another builder for code. Write the question so it stands on its own. The builder starts again with the answer. If only the person can answer, say so in "message" instead.',
+            '- "ask": when a builder stopped with a question, send it to the crew droid that can answer, by unit: the Planner for scope and priorities, the Designer for screens and styles, a Reviewer or another builder for code. Write the question so it stands on its own. The builder starts again with the answer.',
+            '- "escalate": a problem you cannot settle from your seat (a choice between departments, architecture, a goal): hand it up the hierarchy with the "problem", two or three "options" with trade-offs and the one you "recommend" (its number). Never leave it for the person.',
             '- "models": move a droid to another model of its engine. Go smaller when its recent runs all passed quickly on small or light cards (docs, chores, small fixes) on a big model. Go bigger when it failed, stopped or needed several review rounds on work its model is too small for. Change only with evidence from its runs above, at most one step at a time, and never for a droid marked "model just changed".',
             '- "skills": add one short standing rule to a droid\'s instructions when its runs show the same mistake twice, such as forgetting tests or a convention. Write it as an instruction to that droid, in one sentence, and never repeat a rule it already has.',
             'Write "message" for the person in the project discussion: two to four sentences on what you changed and why, naming droids and cards. When you changed nothing, say in one sentence that the board looks right.',
@@ -142,6 +144,7 @@ class Orchestration
                 ...$this->unassign($run, $crew, $this->items($data['unassign'] ?? null)),
                 ...$this->assignCards($run, $project, $crew, $this->items($data['assign'] ?? null)),
                 ...$this->ask($run, $project, $crew, $this->items($data['ask'] ?? null)),
+                ...$this->escalate($run, $project, $this->items($data['escalate'] ?? null)),
                 ...$this->models($run, $crew, $this->items($data['models'] ?? null)),
                 ...$this->skills($run, $crew, $this->items($data['skills'] ?? null)),
             ];
@@ -256,6 +259,29 @@ class Orchestration
                 continue;
             }
             $done[] = "Asked {$to->unit} {$to->name} about #{$task->number}: {$question}";
+        }
+
+        return $done;
+    }
+
+    /**
+     * Hand problems the Orchestrator cannot settle up the hierarchy.
+     *
+     * @param  list<array<mixed>>  $items
+     * @return list<string>
+     */
+    private function escalate(Run $run, Project $project, array $items): array
+    {
+        $done = [];
+        foreach ($items as $item) {
+            $task = is_numeric($item['number'] ?? null) ? $project->tasks()->where('number', (int) $item['number'])->first() : null;
+            $problem = $this->text($item['problem'] ?? null, 2000);
+            if (! $problem) {
+                continue;
+            }
+            $parsed = Escalations::parseBlock('```escalate '.json_encode(['problem' => $problem, 'options' => $item['options'] ?? [], 'recommend' => $item['recommend'] ?? null]).' ```');
+            $e = app(Escalations::class)->open($project, $task, $run->droid, 'question', $problem, $parsed['options'] ?? [], $parsed['recommend'] ?? null);
+            $done[] = 'Handed '.($task ? "#{$task->number}" : 'a problem').' up'.($e->to ? " to {$e->to->unit} {$e->to->name}" : '').": {$problem}";
         }
 
         return $done;

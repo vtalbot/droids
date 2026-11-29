@@ -54,7 +54,11 @@ class Prompt
             '- Make the smallest change that fully solves the issue, with tests where the project has them.',
             '- Run the project\'s tests and linters if you can, and fix what you broke.',
             '- Commit your work with Conventional Commits messages. Do not push and do not open a pull request: the factory does that.',
-            '- If the issue is unclear or blocked, stop and explain why instead of guessing.',
+            '- If the issue is unclear or blocked and you cannot finish, do not guess and do not commit. End your summary with a block your manager reads to decide, then the card comes back to you or another droid with the decision:',
+            '```escalate',
+            '{"problem": "what blocks you, in one or two sentences", "tried": "what you tried", "options": [{"option": "a way forward", "tradeoffs": "its cost"}], "recommend": 0}',
+            '```',
+            '  Give two or three options and recommend one by its number. The person is not asked: the droid hierarchy decides.',
             '- Finish with a short summary of what you changed and how you checked it. It becomes the pull request description.',
         ]);
     }

@@ -8,6 +8,7 @@ use App\Models\CloudConnection;
 use App\Models\DesignFile;
 use App\Models\Droid;
 use App\Models\EngineModel;
+use App\Models\Escalation;
 use App\Models\GithubApp;
 use App\Models\MemoryEntry;
 use App\Models\Milestone;
@@ -41,6 +42,7 @@ class FactoryState
 
         $slugs = $projects->pluck('slug', 'id');
         $droidSlugs = $droids->pluck('slug', 'id');
+        $deciding = Escalation::whereIn('status', Escalation::PENDING)->whereNotNull('task_id')->whereNotNull('to_droid_id')->pluck('to_droid_id', 'task_id');
 
         return [
             'projects' => $projects->map(fn (Project $p) => $this->project($p))->values(),
@@ -78,6 +80,8 @@ class FactoryState
                 'reviewer' => $t->reviewer_id ? $droidSlugs[$t->reviewer_id] : null,
                 'engine' => $t->engine,
                 'blockedBy' => $t->blocked_by ?: null,
+                // The seat deciding what happens to the card, while a droid's escalation waits.
+                'deciding' => isset($deciding[$t->id]) ? ($droidSlugs[$deciding[$t->id]] ?? null) : null,
             ], fn ($v) => $v !== null))->values(),
             'prs' => $this->pullRequests($slugs),
             'roadmap' => $projects->mapWithKeys(fn (Project $p) => [$p->slug => $p->milestones->map(fn (Milestone $m) => $this->milestone($m))->values()]),

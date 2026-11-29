@@ -6,6 +6,7 @@ use App\Factory\Autopilot;
 use App\GitHub\RepositorySync;
 use App\Models\Activity;
 use App\Models\Droid;
+use App\Models\Escalation;
 use App\Models\GithubApp;
 use App\Models\GithubInstallation;
 use App\Models\Project;
@@ -205,7 +206,7 @@ class ReviewTest extends TestCase
         $this->assertSame(2, Run::where('kind', 'review')->count());
     }
 
-    public function test_after_two_rounds_of_fixes_a_person_steps_in(): void
+    public function test_after_two_rounds_of_fixes_the_call_goes_up_the_hierarchy(): void
     {
         $this->openPr();
         Run::create(['droid_id' => $this->builder->id, 'task_id' => $this->task->id, 'kind' => 'fix', 'status' => 'succeeded']);
@@ -216,7 +217,10 @@ class ReviewTest extends TestCase
         $this->finish($job['id'], ['status' => 'succeeded', 'summary' => $this->review('changes')]);
 
         $this->assertSame(2, Run::where('kind', 'fix')->count());
-        $this->assertTrue(Activity::where('text', 'Asked for changes on PR #12 for #7: it needs you')->exists());
+        $this->assertTrue(Activity::where('text', 'Asked for changes on PR #12 for #7 again, and handed the call up')->exists());
+        $escalation = Escalation::sole();
+        $this->assertSame(['review', $this->task->id], [$escalation->kind, $escalation->task_id]);
+        $this->assertStringContainsString('after 2 rounds of fixes', $escalation->problem);
     }
 
     public function test_a_busy_builder_keeps_its_card_and_gets_the_fix_once_free(): void
@@ -333,24 +337,35 @@ class ReviewTest extends TestCase
         $this->assertTrue(Activity::where('text', 'Put #7 back in Ready: it waits for #8')->exists());
     }
 
-    public function test_a_builders_question_goes_to_the_planner_and_the_builder_goes_on(): void
+    public function test_a_stuck_builder_hands_its_card_up_and_gets_it_back_with_the_decision(): void
     {
         $this->builder->update(['project_id' => $this->project->id]);
         Droid::create(['slug' => 'atlas', 'unit' => 'CL-03', 'name' => 'Atlas', 'provider' => 'claude', 'model' => 'Opus 5.5', 'role' => 'Planner', 'project_id' => $this->project->id]);
         $this->postJson('/factory/projects/droids/tasks/7/assign', ['droid' => 'cog', 'as' => 'builder'])->assertOk();
         $job = $this->claim();
-        $this->finish($job['id'], ['status' => 'succeeded', 'pushed' => false, 'summary' => 'Should the toggle live in the header or in settings?']);
+        $this->assertStringContainsString('```escalate', $job['prompt']);
+        $this->finish($job['id'], ['status' => 'succeeded', 'pushed' => false, 'summary' => "I could not pick a place.\n```escalate\n".json_encode([
+            'problem' => 'Should the toggle live in the header or in settings?', 'tried' => 'Read the layout.',
+            'options' => [['option' => 'Header', 'tradeoffs' => 'always visible'], ['option' => 'Settings']], 'recommend' => 0,
+        ])."\n```"]);
 
-        $this->assertSame('needs', $this->builder->fresh()->status);
-        $this->assertStringStartsWith('Asked the Planner: Should the toggle', $this->builder->fresh()->step);
-        $ask = Run::where('kind', 'answer')->sole();
-        $this->assertSame(['atlas', 'answer:droids:7'], [$ask->droid->slug, $ask->topic]);
+        // It stepped off the card, and the Product Owner decides.
+        $this->assertSame(['idle', null], [$this->builder->fresh()->status, $this->builder->fresh()->task_id]);
+        $this->assertSame(['ready', null], [$this->task->fresh()->column, $this->task->fresh()->builder_id]);
+        $escalation = Escalation::sole();
+        $this->assertSame(['stuck', 'atlas', 'deciding', 0], [$escalation->kind, $escalation->to->slug, $escalation->status, $escalation->recommend]);
+        $decide = Run::where('kind', 'decide')->sole();
 
         $job = $this->claim();
-        $this->assertSame($ask->id, $job['id']);
-        $this->assertStringContainsString('stopped and asks you', $job['prompt']);
-        $this->finish($job['id'], ['status' => 'succeeded', 'summary' => '{"message": "On #7: in the header, next to the avatar."}']);
+        $this->assertSame($decide->id, $job['id']);
+        $this->assertStringContainsString('Should the toggle live in the header or in settings?', $job['prompt']);
+        $this->assertStringContainsString('Option 0: Header (always visible) – recommended', $job['prompt']);
+        $this->finish($job['id'], ['status' => 'succeeded', 'summary' => json_encode([
+            'message' => 'On #7: in the header.',
+            'decisions' => [['id' => $escalation->id, 'verb' => 'decide', 'answer' => 'On #7: in the header, next to the avatar.']],
+        ])]);
 
+        $this->assertSame('decided', $escalation->fresh()->status);
         $this->assertSame('working', $this->builder->fresh()->status);
         $job = $this->claim();
         $this->assertSame('build', $job['kind']);

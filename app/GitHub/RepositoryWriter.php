@@ -48,6 +48,16 @@ class RepositoryWriter
         ])->throw();
     }
 
+    /** Close an issue the hierarchy decided not to build. */
+    public function closeIssue(Project $project, int $number): void
+    {
+        [$owner, $repo] = $project->ownerAndName();
+        $this->github->forProject($project)->patch("/repos/{$owner}/{$repo}/issues/{$number}", [
+            'state' => 'closed',
+            'state_reason' => 'not_planned',
+        ])->throw();
+    }
+
     public function createMilestone(Project $project, string $name, ?string $dueOn, ?string $goal): int
     {
         [$owner, $repo] = $project->ownerAndName();
