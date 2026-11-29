@@ -74,10 +74,7 @@ class DroidController extends Controller
         ]);
 
         $droid = DB::transaction(function () use ($data) {
-            $prefix = $data['provider'] === 'claude' ? 'CL' : 'CX';
-            $next = Droid::where('unit', 'like', "{$prefix}-%")->pluck('unit')
-                ->map(fn (string $u) => (int) substr($u, 3))->max() + 1;
-            $unit = sprintf('%s-%02d', $prefix, $next);
+            $unit = Droid::nextUnit($data['provider']);
 
             $droid = Droid::create([
                 'slug' => strtolower(str_replace('-', '', $unit)),

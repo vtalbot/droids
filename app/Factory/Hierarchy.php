@@ -147,7 +147,7 @@ class Hierarchy
 
     private function seat(int $level, ?string $department, ?int $projectId, Droid $except): ?Droid
     {
-        $query = Droid::where('level', $level)->whereKeyNot($except->id)->orderBy('unit');
+        $query = Droid::where('level', $level)->where('temporary', false)->whereKeyNot($except->id)->orderBy('unit');
         if (self::isGlobal($level)) {
             $query->whereNull('project_id');
         } elseif ($projectId === null) {

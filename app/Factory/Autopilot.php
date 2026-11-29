@@ -29,6 +29,7 @@ class Autopilot
         private RepositoryWriter $writer,
         private Releases $releases,
         private Escalations $escalations,
+        private RunTree $tree,
     ) {}
 
     /** Times a Mechanic looks at the same task before leaving it to the person. */
@@ -37,10 +38,10 @@ class Autopilot
     /** Minutes between two looks of a project's Orchestrator. */
     public const ORCHESTRATE_EVERY = 10;
 
-    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int, released: int, decide: int} what it started */
+    /** @return array{triage: int, assigned: int, unblock: int, followed: int, orchestrate: int, released: int, decide: int, ceo: int} what it started */
     public function tick(): array
     {
-        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate(), 'released' => 0, 'decide' => $this->escalations->tick()];
+        $out = ['triage' => 0, 'assigned' => 0, 'unblock' => $this->unblock(), 'followed' => 0, 'orchestrate' => $this->orchestrate(), 'released' => 0, 'decide' => $this->escalations->tick(), 'ceo' => $this->tree->ceo() ? 1 : 0];
         foreach (Project::where('auto_triage', true)->orWhere('auto_build', true)->orWhere('auto_merge', true)->get() as $project) {
             if ($project->auto_triage && $this->triage($project)) {
                 $out['triage']++;
@@ -328,7 +329,7 @@ class Autopilot
     /** Give Ready cards to the project's idle builders, highest priority first, the card's engine first. */
     public function build(Project $project): int
     {
-        $idle = Droid::where('project_id', $project->id)->whereIn('role', DroidController::BUILDING_ROLES)->where('status', 'idle')->whereNull('task_id')->orderBy('unit')->get();
+        $idle = Droid::where('project_id', $project->id)->whereIn('role', DroidController::BUILDING_ROLES)->where('temporary', false)->where('status', 'idle')->whereNull('task_id')->orderBy('unit')->get();
         if ($idle->isEmpty()) {
             return 0;
         }

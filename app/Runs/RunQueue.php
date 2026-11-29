@@ -4,6 +4,7 @@ namespace App\Runs;
 
 use App\Factory\Escalations;
 use App\Factory\Hierarchy;
+use App\Factory\RunTree;
 use App\GitHub\GitHub;
 use App\GitHub\RepositoryWriter;
 use App\Models\Activity;
@@ -403,6 +404,11 @@ class RunQueue
             }
             $droid->save();
             $run->save();
+
+            // A child run reports to its parent; a temporary sub-droid retires after its brief.
+            if (in_array($run->status, ['succeeded', 'failed'], true)) {
+                app(RunTree::class)->finished($run);
+            }
 
             return $run;
         });

@@ -46,6 +46,8 @@ export type Droid = {
     department?: string | null;
     /** The droid it reports to: the nearest filled seat above it. */
     manager?: string | null;
+    /** A sub-droid spawned for one brief. */
+    temporary?: boolean | null;
     status: Status;
     /** The project the droid is on: set from the project's crew or the Droids table; null when on none. */
     project: string | null;

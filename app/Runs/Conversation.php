@@ -4,6 +4,7 @@ namespace App\Runs;
 
 use App\Factory\Escalations;
 use App\Factory\Hierarchy;
+use App\Factory\RunTree;
 use App\GitHub\RepositoryWriter;
 use App\Http\Controllers\Factory\CloudVariableController;
 use App\Http\Controllers\Factory\DroidController;
@@ -122,6 +123,7 @@ class Conversation
             'orchestrate' => app(Orchestration::class)->context($run),
             'decide' => app(Escalations::class)->context($run),
             'consult' => app(Escalations::class)->consultContext($run),
+            'brief' => app(RunTree::class)->context($run),
             default => $project ? $this->discussContext($project) : $this->chatContext($droid),
         }];
         if (! $design) {
@@ -136,7 +138,7 @@ class Conversation
 
         return implode("\n", [...$lines,
             '',
-            in_array($run->kind, ['decide', 'consult'], true) ? 'Your task:' : 'The person now says:',
+            in_array($run->kind, ['decide', 'consult', 'brief'], true) ? 'Your task:' : 'The person now says:',
             (string) $run->input,
             '',
             'Answer with one JSON object and nothing else: no code fence, no text around it. Its shape:',
@@ -350,6 +352,7 @@ class Conversation
             'reflect' => '{"message": "...", "reasoning": "...", "good": ["..."], "improve": ["..."], "rules": ["..."]}',
             'unblock' => '{"message": "...", "reasoning": "...", "action": "retry" or "model" or "ask", "model": "..." or null}',
             'orchestrate' => '{"message": "...", "reasoning": "...", "unassign": [{"droid": "CL-03", "why": "..."}], "assign": [{"number": 12, "droid": "CX-02", "as": "builder" or "reviewer"}], "ask": [{"number": 12, "to": "CL-04", "question": "..."}], "escalate": [{"number": 12, "problem": "...", "options": [{"option": "...", "tradeoffs": "..."}], "recommend": 0}], "models": [{"droid": "CL-03", "model": "...", "why": "..."}], "skills": [{"droid": "CL-03", "rule": "..."}]}',
+            'brief' => '{"message": "...", "reasoning": "...", "report": "...", "spawn": [{"droid": "CL-03", "brief": "..."}, {"new": {"role": "Builder", "model": "..."}, "project": "slug", "brief": "..."}], "remember": [{"scope": "project" or "department" or "level", "text": "...", "level": 0}]}',
             'decide' => '{"message": "...", "reasoning": "...", "decisions": [{"id": 4, "verb": "decide", "answer": "...", "option": 0}, {"id": 5, "verb": "escalate", "recommendation": "..."}], "remember": [{"scope": "project" or "department" or "level", "text": "...", "level": 0}]}',
             'triage' => '{"message": "...", "reasoning": "...", "ready": [{"number": 12, "priority": "high", "criteria": "- ...\\n- ...", "blocked_by": [9]}], "questions": [{"number": 13, "priority": "medium", "to": "person" or a crew role, "question": "..."}]}',
             'recruit' => '{"message": "...", "reasoning": "...", "candidates": [{"name": "...", "role": "...", "provider": "claude" or "codex", "model": "...", "pitch": "...", "why": "...", "instructions": "..."}]}',
@@ -357,14 +360,14 @@ class Conversation
         };
 
         // Every run with a project can add to its shared memory.
-        return $memory && ! in_array($kind, ['design', 'decide'], true) ? substr($shape, 0, -1).', "remember": ["..."]}' : $shape;
+        return $memory && ! in_array($kind, ['design', 'decide', 'brief'], true) ? substr($shape, 0, -1).', "remember": ["..."]}' : $shape;
     }
 
     /** @return list<string> */
     private function history(Run $run): array
     {
-        if (in_array($run->kind, ['decide', 'consult'], true)) {
-            return []; // decisions and consults start fresh
+        if (in_array($run->kind, ['decide', 'consult', 'brief'], true)) {
+            return []; // decisions, consults and briefs start fresh
         }
         $topic = self::storedTopic((string) $run->topic);
         // A project discussion is one thread, whichever droid answers.
@@ -412,6 +415,11 @@ class Conversation
         }
         if ($run->kind === 'decide') {
             app(Escalations::class)->apply($run, is_array($data) ? $data : []);
+
+            return;
+        }
+        if ($run->kind === 'brief') {
+            app(RunTree::class)->briefed($run, is_array($data) ? $data : []);
 
             return;
         }
@@ -532,8 +540,8 @@ class Conversation
 
     public function failed(Run $run, string $error): void
     {
-        if (in_array($run->kind, ['decide', 'consult'], true)) {
-            return; // the next autopilot tick hands it to the seat above
+        if (in_array($run->kind, ['decide', 'consult', 'brief'], true)) {
+            return; // the next autopilot tick hands it to the seat above; a failed brief reports as such
         }
         $this->say($run, 'agent', ['text' => "I couldn't answer: {$error}"]);
     }

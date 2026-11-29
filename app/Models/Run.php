@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $droid_id
  * @property int|null $task_id
+ * @property int|null $parent_run_id the run that spawned it
+ * @property int $depth
+ * @property string|null $tree_state null, waiting (for its children) or continued (a later run carries on)
  * @property int|null $project_id
  * @property int|null $subscription_id
  * @property int|null $worker_id
@@ -41,7 +44,7 @@ class Run extends Model
     public const ACTIVE = ['queued', 'running'];
 
     /** Runs that answer in a conversation instead of building a task. */
-    public const ASK_KINDS = ['chat', 'plan', 'propose', 'reflect', 'design', 'recruit', 'triage', 'suggest', 'unblock', 'answer', 'orchestrate', 'decide', 'consult'];
+    public const ASK_KINDS = ['chat', 'plan', 'propose', 'reflect', 'design', 'recruit', 'triage', 'suggest', 'unblock', 'answer', 'orchestrate', 'decide', 'consult', 'brief'];
 
     /** Runs a droid does on a task: build it, fix it after a review, or review its pull request. */
     public const TASK_KINDS = ['build', 'fix', 'review'];
@@ -94,6 +97,12 @@ class Run extends Model
     public function isConversation(): bool
     {
         return in_array($this->kind, self::ASK_KINDS, true);
+    }
+
+    /** @return BelongsTo<Run, $this> */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Run::class, 'parent_run_id');
     }
 
     /** @return BelongsTo<Subscription, $this> */
