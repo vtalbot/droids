@@ -270,12 +270,15 @@ class RunQueue
     {
         $project = $this->projectOf($run);
         $linked = $project !== null && $project->isLinked();
+        $base = $linked && ($run->isBuild() || $run->isReview()) ? $this->baseBranch($project) : null;
 
         return [
             'id' => $run->id,
             'kind' => $run->kind,
             'repo' => $linked ? $project->repo : null,
             'branch' => $run->branch,
+            // Builds start from, and are measured against, the work branch (develop).
+            'base' => $base,
             'clone_token' => $linked ? $this->github->freshInstallationToken($project->installation->installation_id ?? 0) : null,
             'provider' => $run->droid->provider,
             'model' => $run->model ?? $this->model($run->droid),
@@ -286,7 +289,7 @@ class RunQueue
             ],
             'prompt' => match (true) {
                 $run->isBuild() => $this->prompt->build($run),
-                $run->isReview() => $this->review->prompt($run),
+                $run->isReview() => $this->review->prompt($run, $base),
                 default => $this->conversation->prompt($run),
             },
             'commit_message' => match (true) {
@@ -299,6 +302,18 @@ class RunQueue
             'design' => $this->design->files($project),
             'memory' => $this->memory->content($project),
         ];
+    }
+
+    /** The branch card work starts from, made when missing; null when GitHub cannot say. */
+    private function baseBranch(Project $project): ?string
+    {
+        try {
+            return $this->writer->workBranch($project);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /** The project a run works in: its task's for a build, its own for a conversation. */

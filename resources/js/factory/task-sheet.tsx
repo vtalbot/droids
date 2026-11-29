@@ -547,7 +547,8 @@ export function TaskSheet({
                                         </div>
                                         <div className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                                             <GitBranchIcon className="size-3.5" />
-                                            {pr.branch} → main
+                                            {pr.branch} →{' '}
+                                            {p?.workBranch || 'main'}
                                         </div>
                                     </div>
 

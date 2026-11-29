@@ -17,6 +17,18 @@ export type Project = {
     autoBuild?: boolean;
     /** The autopilot merges approved pull requests whose checks pass. */
     autoMerge?: boolean;
+    /** Card pull requests merge into this branch (develop by default). */
+    workBranch?: string;
+    /** Releases merge into this branch; null is the repository's default branch. */
+    releaseBranch?: string | null;
+    /** The project's latest release pull request. */
+    release?: {
+        number: number;
+        title: string;
+        tag: string;
+        state: 'open' | 'merged' | 'closed';
+        url: string;
+    } | null;
     milestone: string;
     due: string;
     done: number;

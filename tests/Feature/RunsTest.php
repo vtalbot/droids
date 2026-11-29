@@ -221,9 +221,10 @@ class RunsTest extends TestCase
             'api.github.com/repos/vtalbot/droids/pulls/12' => Http::response($this->pull()),
             'api.github.com/repos/vtalbot/droids/pulls' => Http::response($this->pull(), 201),
             'api.github.com/repos/vtalbot/droids/commits/*' => Http::response(['check_runs' => []]),
+            'api.github.com/repos/vtalbot/droids/git/ref/heads/develop' => Http::response(['object' => ['sha' => 'dev1']]),
             'api.github.com/repos/vtalbot/droids' => Http::response(['default_branch' => 'main']),
         ]);
-        $id = $this->claim()->json('run.id');
+        $id = $this->claim()->assertJsonPath('run.base', 'develop')->json('run.id');
 
         $this->withToken($this->token)->postJson("/api/worker/runs/{$id}/finish", [
             'status' => 'succeeded', 'pushed' => true, 'summary' => 'Added the toggle and a test.', 'cost' => 0.42,
@@ -231,11 +232,39 @@ class RunsTest extends TestCase
         ])->assertOk()->assertJsonPath('pr', 12);
 
         Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls')
-            && $r['head'] === 'droids/7-add-dark-mode-toggle' && $r['base'] === 'main' && str_starts_with($r['body'], 'Closes #7'));
+            && $r['head'] === 'droids/7-add-dark-mode-toggle' && $r['base'] === 'develop' && str_starts_with($r['body'], 'Closes #7'));
         $this->assertSame('review', $this->task->fresh()->column);
         $this->assertSame('idle', $this->droid->fresh()->status);
         $this->assertSame(12, PullRequest::where('task_id', $this->task->id)->value('number'));
         $this->assertTrue(Activity::where('text', 'like', 'Opened PR #12%')->exists());
+    }
+
+    public function test_a_missing_work_branch_is_made_from_the_release_branch(): void
+    {
+        $this->assign();
+        Http::fake($this->github() + [
+            'api.github.com/repos/vtalbot/droids/git/ref/heads/develop' => Http::response(['message' => 'Not Found'], 404),
+            'api.github.com/repos/vtalbot/droids/git/ref/heads/main' => Http::response(['object' => ['sha' => 'main1']]),
+            'api.github.com/repos/vtalbot/droids/git/refs' => Http::response(['ref' => 'refs/heads/develop'], 201),
+            'api.github.com/repos/vtalbot/droids' => Http::response(['default_branch' => 'main']),
+        ]);
+
+        $this->claim()->assertJsonPath('run.base', 'develop');
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/git/refs')
+            && $r['ref'] === 'refs/heads/develop' && $r['sha'] === 'main1');
+    }
+
+    public function test_a_project_working_on_its_release_branch_keeps_one_branch(): void
+    {
+        $this->project->update(['work_branch' => 'main']);
+        $this->assign();
+        Http::fake($this->github() + [
+            'api.github.com/repos/vtalbot/droids' => Http::response(['default_branch' => 'main']),
+        ]);
+
+        $this->claim()->assertJsonPath('run.base', 'main');
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/git/'));
     }
 
     public function test_hitting_a_usage_limit_requeues_on_another_subscription(): void

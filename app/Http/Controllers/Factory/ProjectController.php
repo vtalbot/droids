@@ -14,6 +14,9 @@ use Illuminate\Support\Str;
 
 class ProjectController extends Controller
 {
+    /** A git branch name: letters, digits, dots, dashes, underscores and slashes, no "..". */
+    private const BRANCH = 'regex:/^(?!.*\.\.)(?![\/.-])[A-Za-z0-9._\/-]+(?<![\/.])$/';
+
     private const COLORS = [
         'oklch(0.6 0.1 220)', 'oklch(0.58 0.15 145)', 'oklch(0.62 0.16 330)',
         'oklch(0.66 0.14 85)', 'oklch(0.55 0.17 280)', 'oklch(0.6 0.13 190)',
@@ -64,9 +67,14 @@ class ProjectController extends Controller
             'auto_triage' => ['sometimes', 'boolean'],
             'auto_build' => ['sometimes', 'boolean'],
             'auto_merge' => ['sometimes', 'boolean'],
+            'work_branch' => ['sometimes', 'required', 'string', 'max:100', self::BRANCH],
+            'release_branch' => ['sometimes', 'nullable', 'string', 'max:100', self::BRANCH],
         ]);
         if (isset($data['name'])) {
             $data['name'] = trim($data['name']);
+        }
+        if (array_key_exists('release_branch', $data)) {
+            $data['release_branch'] = trim((string) $data['release_branch']) ?: null;
         }
 
         $project->update($data);
