@@ -2,6 +2,8 @@
 
 namespace App\Runs;
 
+use App\Factory\Escalations;
+use App\Factory\Hierarchy;
 use App\GitHub\GitHub;
 use App\GitHub\RepositoryWriter;
 use App\Models\Activity;
@@ -460,14 +462,19 @@ class RunQueue
         }
 
         if (! $pushed) {
-            // Usually a question: a crew droid answers it when there is one, and the builder goes on.
-            $helper = $run->summary ? $this->conversation->askForBuilder($task, $run->summary) : null;
-            $droid->fill(['status' => 'needs', 'progress' => 1, 'step' => Str::limit($helper
-                ? "Asked the {$helper->role}: ".$run->summary
-                : 'Finished without changes: '.($run->summary ?: 'nothing to commit'), 180)]);
-            Activity::create(['droid_id' => $droid->id, 'text' => $helper
-                ? "Stopped on #{$task->number} with a question for {$helper->unit} {$helper->name}"
-                : "Finished #{$task->number} without changes"]);
+            // It could not finish: it hands the card up the hierarchy with its options and steps off.
+            $block = Escalations::parseBlock((string) $run->summary);
+            $droid->save();
+            $escalation = app(Escalations::class)->open(
+                $task->project, $task, $droid, $block ? 'stuck' : 'question',
+                $block['problem'] ?? ($run->summary ?: 'Finished without changes and did not say why.'),
+                $block['options'] ?? [], $block['recommend'] ?? null, $block['tried'] ?? null,
+            );
+            $droid->refresh();
+            $to = $escalation->to;
+            Activity::create(['droid_id' => $droid->id, 'text' => $to
+                ? "Stopped on #{$task->number} and handed it to {$to->unit} {$to->name}, the ".Hierarchy::levelName($to->level)
+                : "Stopped on #{$task->number}: nobody above could take it, so it is parked"]);
 
             return;
         }
@@ -507,10 +514,17 @@ class RunQueue
 
         $fix = $task->pullRequest ? $this->queueFix($task, $task->pullRequest, $verdict['feedback']) : null;
         $waits = ! $fix && $task->builder && self::busyElsewhere($task->builder, $task);
+        if (! $fix && ! $waits) {
+            // Out of review rounds: the reviewer and the builder disagree, so the seat above settles it.
+            $droid->save();
+            app(Escalations::class)->open($task->project, $task, $droid, 'review',
+                "The reviewer asked for changes on PR #{$run->pr_number} after ".self::MAX_FIX_ROUNDS.' rounds of fixes: '.Str::limit((string) $verdict['feedback'], 2000),
+                [['option' => 'Have the builder make these changes in one more round'], ['option' => 'Merge as it is and open a follow-up card for the rest']]);
+        }
         Activity::create(['droid_id' => $droid->id, 'text' => match (true) {
             (bool) $fix => "Asked for changes on PR #{$run->pr_number}, sent back to {$task->builder?->name}",
             $waits => "Asked for changes on PR #{$run->pr_number}, for {$task->builder->name} once it is free",
-            default => "Asked for changes on PR #{$run->pr_number} for #{$task->number}: it needs you",
+            default => "Asked for changes on PR #{$run->pr_number} for #{$task->number} again, and handed the call up",
         }]);
     }
 

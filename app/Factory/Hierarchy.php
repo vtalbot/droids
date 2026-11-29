@@ -82,7 +82,7 @@ class Hierarchy
     /**
      * The droid's manager: the nearest filled seat above it, on its project for
      * Lead, Product Owner and Producer, in its department for a Lead or a
-     * Director. Staff answer to the Producer. Null for the CEO, or when every
+     * Director. Staff answer to the Producer (the Triager to the Product Owner). Null for the CEO, or when every
      * seat above is empty.
      *
      * @param  string|null  $department  the department the work belongs to, when it is not the droid's own
@@ -92,7 +92,7 @@ class Hierarchy
     {
         $projectId = $project->id ?? $droid->project_id;
         $department ??= $droid->department;
-        $from = $droid->level === null ? self::PRODUCER : $droid->level + 1;
+        $from = $droid->level === null ? ($droid->department === 'product' ? self::PRODUCT_OWNER : self::PRODUCER) : $droid->level + 1;
         for ($level = $from; $level <= self::CEO; $level++) {
             if ($seat = $this->seat($level, $department, $projectId, $droid)) {
                 return $seat;
