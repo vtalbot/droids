@@ -2,6 +2,7 @@
 
 namespace App\Runs;
 
+use App\Factory\Hierarchy;
 use App\GitHub\GitHub;
 use App\Models\Run;
 use Illuminate\Http\Client\RequestException;
@@ -20,6 +21,7 @@ class Prompt
 
         $lines = [
             "You are {$droid->unit} {$droid->name}, a {$droid->role} droid working in the {$project->repo} repository.",
+            app(Hierarchy::class)->seatLine($droid, $project),
             '',
             "Your task is GitHub issue #{$task->number}: {$task->title}",
         ];
@@ -32,7 +34,7 @@ class Prompt
         if ($droid->instructions) {
             $lines = [...$lines, '', 'Standing instructions from your operator:', $droid->instructions];
         }
-        $lines = [...$lines, ...$this->design->promptLines($project, 'build'), ...$this->memory->promptLines($project, true)];
+        $lines = [...$lines, ...$this->design->promptLines($project, 'build'), ...$this->memory->promptLines($project, true, $droid)];
         if ($task->question && $task->answer && $task->column !== 'backlog') {
             $lines = [...$lines, '', 'You stopped on this card earlier and asked:', $task->question,
                 'The '.($task->question_for ?? 'person').' answered:', $task->answer, 'Go on with that answer.'];

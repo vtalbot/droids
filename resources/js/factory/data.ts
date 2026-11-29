@@ -41,6 +41,11 @@ export type Droid = {
     provider: Provider;
     model: string;
     role: string;
+    /** Seat in the hierarchy: 0 executor … 5 CEO, null for staff. */
+    level?: number | null;
+    department?: string | null;
+    /** The droid it reports to: the nearest filled seat above it. */
+    manager?: string | null;
     status: Status;
     /** The project the droid is on: set from the project's crew or the Droids table; null when on none. */
     project: string | null;
@@ -271,7 +276,50 @@ export const ROLES: {
         model: 'Sonnet 5.5',
     },
     { role: 'HR', does: 'Proposes new droids to hire', model: 'Sonnet 5.5' },
+    {
+        role: 'Tech Lead',
+        does: 'Leads the engineering droids on a project and decides how to unblock them',
+        model: 'Sonnet 5.5',
+    },
+    {
+        role: 'QA Lead',
+        does: 'Leads reviewers and testers on a project and reviews releases',
+        model: 'Sonnet 5.5',
+    },
+    {
+        role: 'Director',
+        does: 'Leads one department across every project and sets its standards',
+        model: 'Opus 5.5',
+    },
+    {
+        role: 'CEO',
+        does: 'Tops the hierarchy: milestone goals, project priorities and releases to main',
+        model: 'Opus 5.5',
+    },
 ];
+
+/** The seats of the droid hierarchy, by level (null is staff). */
+export const LEVELS: Record<number, string> = {
+    0: 'Executor',
+    1: 'Lead',
+    2: 'Product Owner',
+    3: 'Producer',
+    4: 'Director',
+    5: 'CEO',
+};
+
+/** One fact the hierarchy learned, with who may read it. */
+export type Lesson = {
+    id: number;
+    scope: 'project' | 'department' | 'level' | 'droid';
+    project?: string;
+    department?: string;
+    level: number;
+    droid?: string;
+    by?: string;
+    text: string;
+    when?: string;
+};
 
 export const STATUS: Record<
     Status,
@@ -422,6 +470,8 @@ export type Candidate = {
     /** Why the project needs it now. */
     why: string;
     instructions: string;
+    /** The department a Director leads. */
+    department?: string;
 };
 
 export type Proposal = {

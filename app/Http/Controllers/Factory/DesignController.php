@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Factory;
 
 use App\Models\DesignFile;
+use App\Models\MemoryEntry;
 use App\Models\Project;
 use App\Runs\Memory;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +27,14 @@ class DesignController extends Controller
     {
         $data = $request->validate(['memory' => ['present', 'nullable', 'string', 'max:'.Memory::MAX_BYTES]]);
         $project->forceFill(['memory' => trim((string) $data['memory']) === '' ? null : $data['memory'], 'memory_droid_id' => null, 'memory_updated_at' => now()])->save();
+
+        return $this->state();
+    }
+
+    /** Forget one fact the hierarchy learned. */
+    public function forget(MemoryEntry $memory): JsonResponse
+    {
+        $memory->delete();
 
         return $this->state();
     }

@@ -36,7 +36,7 @@ class Orchestration
     public const SKILLS_HEADER = 'Rules from the Orchestrator:';
 
     /** Roles that never take cards or answer builders. */
-    private const STAFF = ['HR', 'Triager', 'Mechanic', 'Orchestrator'];
+    private const STAFF = ['HR', 'Triager', 'Mechanic', 'Orchestrator', 'Director', 'CEO'];
 
     public function __construct(private AssignDroid $assign, private RunQueue $runs, private Memory $memory) {}
 

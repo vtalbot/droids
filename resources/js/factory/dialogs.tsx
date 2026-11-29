@@ -40,6 +40,7 @@ export type NewDroid = {
     provider: Provider;
     model: string;
     role: string;
+    department?: string;
     autonomy: string;
     instructions: string;
     seed: number;
@@ -165,6 +166,7 @@ export function AssembleDialog({
             provider: picked.provider,
             model: picked.model,
             role: picked.role,
+            ...(picked.department ? { department: picked.department } : {}),
             autonomy: 'pr',
             instructions: picked.instructions,
             seed,
