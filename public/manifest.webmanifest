@@ -3,7 +3,7 @@
     "short_name": "Droids",
     "description": "Run Claude Code and Codex droids across your projects.",
     "id": "/",
-    "start_url": "/hangar",
+    "start_url": "/company",
     "scope": "/",
     "display": "standalone",
     "orientation": "any",

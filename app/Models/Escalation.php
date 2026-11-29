@@ -24,7 +24,7 @@ use Illuminate\Support\Carbon;
  * @property list<array{droid: int, unit: string, level: int|null, note?: string, at: string}>|null $history
  * @property array{droid: int, unit: string, question: string, answer?: string}|null $consult
  * @property array<string, mixed>|null $decision
- * @property string $status open, deciding, consulting, decided or parked
+ * @property string $status open, deciding, consulting, decided, parked or reserved (waits for the person)
  * @property string $signature
  * @property int|null $run_id
  * @property Carbon|null $routed_at
@@ -36,6 +36,9 @@ class Escalation extends Model
 {
     /** Still waiting for a decision. */
     public const PENDING = ['open', 'deciding', 'consulting'];
+
+    /** Waiting for someone: a seat, or the person on a reserved matter. Cards with one are not built. */
+    public const HOLDING = [...self::PENDING, 'reserved'];
 
     protected $guarded = [];
 

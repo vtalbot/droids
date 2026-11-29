@@ -34,6 +34,6 @@ class RegistrationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('factory', ['view' => 'hangar'], absolute: false));
+        $response->assertRedirect(route('factory', ['view' => 'company'], absolute: false));
     }
 }

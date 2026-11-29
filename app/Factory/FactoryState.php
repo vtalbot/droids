@@ -165,6 +165,8 @@ class FactoryState
                         'cause' => is_string($p->fix['cause'] ?? null) ? $p->fix['cause'] : null,
                     ], fn ($v) => $v !== null))->values(),
                 ], fn ($v) => $v !== null))->values(),
+            // The person's global view: portfolio, the CEO's digest, decisions and what only the person decides.
+            'company' => app(Company::class)->toArray($projects, $slugs, $droidSlugs),
             'memory' => $projects->filter(fn (Project $p) => $p->memory !== null)->mapWithKeys(fn (Project $p) => [$p->slug => [
                 'text' => $p->memory,
                 'by' => $p->memory_droid_id ? ($droidSlugs[$p->memory_droid_id] ?? null) : null,

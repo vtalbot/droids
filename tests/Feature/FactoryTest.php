@@ -17,9 +17,9 @@ class FactoryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_home_redirects_to_the_hangar(): void
+    public function test_home_redirects_to_the_company_page(): void
     {
-        $this->get(route('home'))->assertRedirect('/hangar');
+        $this->get(route('home'))->assertRedirect('/company');
     }
 
     public function test_guests_are_redirected_to_the_login_page(): void
@@ -35,7 +35,7 @@ class FactoryTest extends TestCase
     /** @return list<array{string}> */
     public static function views(): array
     {
-        return [['hangar'], ['projects'], ['board'], ['droids'], ['subscriptions']];
+        return [['company'], ['hangar'], ['projects'], ['board'], ['droids'], ['subscriptions']];
     }
 
     #[DataProvider('views')]

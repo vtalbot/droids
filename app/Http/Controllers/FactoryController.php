@@ -9,7 +9,7 @@ use Inertia\Response;
 
 class FactoryController extends Controller
 {
-    public const VIEWS = ['hangar', 'projects', 'board', 'droids', 'subscriptions'];
+    public const VIEWS = ['company', 'hangar', 'projects', 'board', 'droids', 'subscriptions'];
 
     public function __invoke(Request $request, FactoryState $state, string $view = 'hangar'): Response
     {
