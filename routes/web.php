@@ -6,7 +6,7 @@ use App\Http\Controllers\GitHubWebhookController;
 use App\Http\Controllers\PwaController;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/hangar')->name('home');
+Route::redirect('/', '/company')->name('home');
 
 Route::get('sw.js', PwaController::class)->name('pwa.worker');
 
@@ -66,6 +66,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('memories/{memory}', [Factory\DesignController::class, 'forget'])->name('memories.destroy');
         Route::post('tool-requests/{toolRequest}/grant', [Factory\ToolRequestController::class, 'grant'])->name('tool-requests.grant');
         Route::post('tool-requests/{toolRequest}/dismiss', [Factory\ToolRequestController::class, 'dismiss'])->name('tool-requests.dismiss');
+        Route::post('escalations/{escalation}/answer', [Factory\CompanyController::class, 'answer'])->name('escalations.answer');
+        Route::post('escalations/{escalation}/hand-back', [Factory\CompanyController::class, 'handBack'])->name('escalations.hand-back');
+        Route::post('problems/{problem}/dismiss', [Factory\CompanyController::class, 'dismissProblem'])->name('problems.dismiss');
         Route::delete('skills/{skill}', [Factory\ToolRequestController::class, 'forgetSkill'])->name('skills.destroy');
 
         Route::get('github/repos', [Factory\GitHubController::class, 'repos'])->name('github.repos');

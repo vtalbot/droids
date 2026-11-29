@@ -15,6 +15,7 @@ use App\Models\Task;
 use App\Runs\Memory;
 use App\Runs\Orchestration;
 use App\Runs\RunQueue;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -42,7 +43,16 @@ class Escalations
     /** Hours a decided problem counts as a bounce when it comes back on the same card. */
     public const BOUNCE_HOURS = 24;
 
-    public const VERBS = ['decide', 'reshape', 'reassign', 'consult', 'escalate', 'defer', 'drop'];
+    public const VERBS = ['decide', 'reshape', 'reassign', 'consult', 'escalate', 'defer', 'drop', 'reserve'];
+
+    /** Matters only the person decides: a seat marks them reserved and they wait in the person's inbox. */
+    public const RESERVED = [
+        'money' => 'spending money or changing subscriptions',
+        'secrets' => 'secrets, credentials and API keys',
+        'production' => 'deploying to production, DNS and domains',
+        'delete' => 'deleting data, repositories or environments',
+        'external' => 'messages to people outside the factory',
+    ];
 
     public function __construct(
         private Hierarchy $hierarchy,
@@ -60,7 +70,7 @@ class Escalations
      */
     public function open(Project $project, ?Task $task, ?Droid $from, string $kind, string $problem, array $options = [], ?int $recommend = null, ?string $tried = null): Escalation
     {
-        if ($task && ($pending = Escalation::where('task_id', $task->id)->whereIn('status', Escalation::PENDING)->first())) {
+        if ($task && ($pending = Escalation::where('task_id', $task->id)->whereIn('status', Escalation::HOLDING)->first())) {
             return $pending;
         }
         $problem = Str::limit(trim($problem) ?: 'It could not finish and did not say why.', 3000);
@@ -244,6 +254,7 @@ class Escalations
             'What you may decide at your level:',
             ...array_map(fn (string $l) => "- {$l}", $this->authority($level)),
             'Anything else goes up: use "escalate" with your own recommendation added. The person is never asked; the seat above you is.',
+            'The only exception is a reserved matter, which no droid decides: '.implode('; ', array_map(fn (string $k, string $v) => "{$k} ({$v})", array_keys(self::RESERVED), self::RESERVED)).'. For one, use "reserve" with its "category" and a "question" the person can answer in a sentence, plus your "recommendation".',
             '',
             'Give one decision per escalation, by its id, with one "verb":',
             '- "decide": settle it. Put the answer the droid needs in "answer" (pick an option with "option", its number, when one fits). The card goes back to Ready with your answer, to the same droid when it is free.',
@@ -339,6 +350,7 @@ class Escalations
             'consult' => $this->consult($e, $decider, $d['to'] ?? null, $this->text($d['question'] ?? null, 1000)),
             'defer' => $this->deferred($e, $decider),
             'drop' => $this->dropped($e, $decider, $this->text($d['why'] ?? null, 500)),
+            'reserve' => $this->reserved($e, $decider, $d['category'] ?? null, $this->text($d['question'] ?? null, 1000), $this->text($d['recommendation'] ?? null, 1000)),
             default => false,
         };
         if (! $done) {
@@ -379,7 +391,7 @@ class Escalations
     private function allowed(string $verb, int $level, array $d): bool
     {
         return match ($verb) {
-            'decide', 'consult', 'escalate' => true,
+            'decide', 'consult', 'escalate', 'reserve' => true,
             'reshape' => $level >= Hierarchy::LEAD && (empty($d['criteria']) || $level >= Hierarchy::PRODUCT_OWNER),
             'reassign' => $level >= Hierarchy::LEAD,
             'defer', 'drop' => $level >= Hierarchy::PRODUCT_OWNER,
@@ -387,19 +399,20 @@ class Escalations
         };
     }
 
-    private function decided(Escalation $e, Droid $decider, ?string $answer): bool
+    /** @param  array<string, mixed>  $extra */
+    private function decided(Escalation $e, ?Droid $decider, ?string $answer, array $extra = []): bool
     {
         if (! $answer) {
             return false;
         }
-        $this->close($e, $decider, ['verb' => 'decide', 'answer' => $answer]);
+        $this->close($e, $decider, ['verb' => 'decide', 'answer' => $answer, ...$extra]);
         $task = $e->task;
         if (! $task) {
             return true;
         }
         $task->update([
             'question' => Str::limit($e->problem, 500),
-            'question_for' => $decider->role,
+            'question_for' => $decider->role ?? 'person',
             'answer' => Str::limit($answer, 4000),
             'column' => $task->column === 'progress' ? 'ready' : $task->column,
             // A card still in Ideas is triaged again with the answer.
@@ -411,10 +424,57 @@ class Escalations
             && in_array($from->role, DroidController::BUILDING_ROLES, true) && ! $task->openBlockers()) {
             ($this->assign)($task->fresh() ?? $task, $from, 'builder');
         } elseif ($task->column === 'review' && $task->builder && $task->pullRequest) {
-            $this->runs->queueFix($task->fresh() ?? $task, $task->pullRequest, "Your {$decider->role} decided: {$answer}", extraRound: true);
+            $this->runs->queueFix($task->fresh() ?? $task, $task->pullRequest, 'Your '.($decider->role ?? 'person').' decided: '.$answer, extraRound: true);
         }
 
         return true;
+    }
+
+    /** A reserved matter: it waits in the person's inbox with the seat's question and recommendation. */
+    private function reserved(Escalation $e, Droid $decider, mixed $category, ?string $question, ?string $recommendation): bool
+    {
+        if (! is_string($category) || ! isset(self::RESERVED[$category]) || ! $question) {
+            return false;
+        }
+        $e->update([
+            'status' => 'reserved',
+            'to_droid_id' => null,
+            'run_id' => null,
+            'decision' => ['verb' => 'reserve', 'category' => $category, 'question' => $question, 'recommendation' => $recommendation, 'by' => $decider->id, 'unit' => $decider->unit],
+        ]);
+        $this->say($e->project, $decider, ($e->task ? "#{$e->task->number}" : 'A problem').' needs the person ('.self::RESERVED[$category]."): {$question}");
+
+        return true;
+    }
+
+    /**
+     * The person answers a reserved or parked escalation, or reverses a decision
+     * a seat made: the card goes on with the person's answer.
+     */
+    public function personDecides(Escalation $e, string $answer): bool
+    {
+        if (! in_array($e->status, ['reserved', 'parked', 'decided'], true)) {
+            return false;
+        }
+        $previous = $e->status === 'decided' ? $e->decision : null;
+
+        return $this->decided($e, null, Str::limit(trim($answer), 3000, ''), $previous ? ['reverses' => Arr::except($previous, ['reverses'])] : []);
+    }
+
+    /** The person hands a reserved or parked escalation back to the droids, with a note. */
+    public function handBack(Escalation $e, ?string $note): void
+    {
+        if (! in_array($e->status, ['reserved', 'parked'], true)) {
+            return;
+        }
+        $history = [...($e->history ?? []), ['droid' => 0, 'unit' => 'person', 'level' => null, 'note' => 'The person handed it back: '.($note ? Str::limit($note, 500) : 'decide it yourselves.'), 'at' => now()->toIso8601String()]];
+        $first = $this->hierarchy->manager($e->from ?? new Droid(['level' => Hierarchy::EXECUTOR, 'department' => $e->department]), $e->project, $e->department);
+        $e->update(['status' => 'open', 'history' => $history, 'decision' => null, 'to_droid_id' => $first?->id, 'routed_at' => now()]);
+        if ($first) {
+            $this->dispatch($first);
+        } else {
+            $e->update(['status' => 'parked']);
+        }
     }
 
     /** @param  list<string>  $split */
@@ -534,15 +594,18 @@ class Escalations
     }
 
     /** @param  array<string, mixed>  $decision */
-    private function close(Escalation $e, Droid $decider, array $decision): void
+    private function close(Escalation $e, ?Droid $decider, array $decision): void
     {
         $e->update([
             'status' => 'decided',
             'decided_at' => now(),
             'run_id' => null,
-            'decision' => [...$decision, 'by' => $decider->id, 'unit' => $decider->unit],
+            'decision' => [...$decision, 'by' => $decider?->id, 'unit' => $decider->unit ?? 'person'],
         ]);
         $task = $e->task;
+        if (! $decider) {
+            return; // the person's own answer needs no feed line about a droid
+        }
         Activity::create(['droid_id' => $decider->id, 'text' => 'Decided '.($task ? "#{$task->number}" : 'an escalation').": {$decision['verb']}".(isset($decision['answer']) ? ' – '.Str::limit((string) $decision['answer'], 200) : '')]);
     }
 

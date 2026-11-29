@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Factory\Hierarchy;
 use App\Models\Activity;
 use App\Models\ChatMessage;
 use App\Models\Droid;
@@ -76,6 +77,9 @@ class FactoryDemoSeeder extends Seeder
                 'provider' => $d['provider'],
                 'model' => $d['model'],
                 'role' => $d['role'],
+                // Seeders run without model events, so the seat is set here.
+                'level' => Hierarchy::seatFor($d['role'])[0],
+                'department' => Hierarchy::seatFor($d['role'])[1],
                 'status' => $d['status'],
                 'project_id' => $projects[$d['project']]->id,
                 'step' => $d['step'],

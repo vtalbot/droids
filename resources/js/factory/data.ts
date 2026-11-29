@@ -381,6 +381,73 @@ export type Meeting = {
     }[];
 };
 
+/** A card an escalation is about. */
+export type CardRef = { n: number; title: string };
+
+/** The person's global view (see App\\Factory\\Company). */
+export type Company = {
+    portfolio: {
+        project: string;
+        milestone?: { name: string; done: number; total: number; due?: string };
+        ideas: number;
+        ready: number;
+        progress: number;
+        review: number;
+        done: number;
+        deciding: number;
+        waiting: number;
+        release?: { tag: string; state: string; when?: string };
+        health: 'attention' | 'deciding' | 'moving' | 'idle';
+    }[];
+    digest?: {
+        ceo?: string;
+        when?: string;
+        message?: string;
+        briefs?: {
+            droid?: string;
+            brief: string;
+            status: string;
+            report?: string;
+        }[];
+        followUp?: string;
+    } | null;
+    inbox: {
+        id: number;
+        project?: string;
+        card?: CardRef;
+        status: 'reserved' | 'parked';
+        category?: string;
+        categoryLabel?: string;
+        question?: string;
+        recommendation?: string;
+        problem: string;
+        options?: string[];
+        from?: string;
+        by?: string;
+        when?: string;
+    }[];
+    unsolved: {
+        id: number;
+        project?: string;
+        droid?: string;
+        summary: string;
+        note?: string;
+        when?: string;
+    }[];
+    decisions: {
+        id: number;
+        project?: string;
+        card?: CardRef;
+        problem: string;
+        verb?: string;
+        answer?: string;
+        by?: string;
+        person?: boolean;
+        reverses?: string;
+        when?: string;
+    }[];
+};
+
 export const STATUS: Record<
     Status,
     { label: string; cls: string; dot: string }

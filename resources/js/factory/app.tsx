@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
     ActivityIcon,
     BotIcon,
+    Building2Icon,
     Columns3Icon,
     LayoutGridIcon,
     LockIcon,
@@ -101,6 +102,7 @@ import {
     type Droid,
     type FeedItem,
     type Issue,
+    type Company,
     type Lesson,
     type Meeting,
     type Skill,
@@ -117,6 +119,7 @@ import {
 import { NavUser } from '@/components/nav-user';
 import { OrgChart } from '@/factory/org-chart';
 import { ToolRequests } from '@/factory/growth';
+import { CompanyView } from '@/factory/company';
 import {
     applyServerStore,
     request,
@@ -169,6 +172,7 @@ export type Store = {
     toolRequests?: ToolRequest[];
     toolCatalog?: ToolCatalogItem[];
     meetings?: Meeting[];
+    company?: Company;
     workers?: { total: number; online: number };
 };
 export type Run = {
@@ -192,8 +196,15 @@ export type Run = {
         error?: string;
     }[];
 };
-export type View = 'hangar' | 'projects' | 'board' | 'droids' | 'subscriptions';
+export type View =
+    | 'company'
+    | 'hangar'
+    | 'projects'
+    | 'board'
+    | 'droids'
+    | 'subscriptions';
 const TITLES: Record<View, string> = {
+    company: 'Company',
     hangar: 'Hangar',
     projects: 'Projects',
     board: 'Board',
@@ -208,6 +219,7 @@ const ago = (m: number) =>
           ? `${m} min ago`
           : `${Math.round(m / 60)} h ago`;
 const VIEWS: View[] = [
+    'company',
     'hangar',
     'projects',
     'board',
@@ -217,7 +229,7 @@ const VIEWS: View[] = [
 const readUrl = (): { view: View; project: string } => {
     const v = location.pathname.split('/').filter(Boolean)[0] as View;
     return {
-        view: VIEWS.includes(v) ? v : 'hangar',
+        view: VIEWS.includes(v) ? v : 'company',
         project: new URLSearchParams(location.search).get('project') || 'all',
     };
 };
@@ -507,6 +519,11 @@ export default function FactoryApp({
                                     <SidebarMenu>
                                         {(
                                             [
+                                                [
+                                                    'company',
+                                                    'Company',
+                                                    Building2Icon,
+                                                ],
                                                 [
                                                     'hangar',
                                                     'Hangar',
@@ -842,6 +859,14 @@ export default function FactoryApp({
                         </header>
 
                         <main className="min-w-0 flex-1 pb-[env(safe-area-inset-bottom)]">
+                            {view === 'company' && (
+                                <CompanyView
+                                    store={store}
+                                    openProject={(p) =>
+                                        setProject(p, 'projects')
+                                    }
+                                />
+                            )}
                             {view === 'hangar' && (
                                 <Hangar
                                     {...ctx}

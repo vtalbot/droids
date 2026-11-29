@@ -342,7 +342,7 @@ class Autopilot
             if ($task->openBlockers()) {
                 continue; // waits until the cards it depends on are merged
             }
-            if (Escalation::where('task_id', $task->id)->whereIn('status', Escalation::PENDING)->exists()) {
+            if (Escalation::where('task_id', $task->id)->whereIn('status', Escalation::HOLDING)->exists()) {
                 continue; // a seat above decides what happens to it first; a parked card is free to try again
             }
             // A droid that failed or let go of this card lately leaves it to another one.
