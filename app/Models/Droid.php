@@ -6,6 +6,7 @@ use App\Factory\Hierarchy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -17,6 +18,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $role
  * @property int|null $level 0 executor … 5 CEO, null for staff (see Hierarchy)
  * @property string|null $department engineering, design, qa or product
+ * @property bool $temporary a sub-droid spawned for one brief
+ * @property int|null $spawned_by_id
+ * @property Carbon|null $retired_at when a temporary sub-droid finished its brief
  * @property string $status
  * @property int|null $project_id
  * @property int|null $task_id
@@ -57,7 +61,18 @@ class Droid extends Model
             'progress' => 'float',
             'cost' => 'float',
             'daily_budget' => 'float',
+            'temporary' => 'boolean',
+            'retired_at' => 'datetime',
         ];
+    }
+
+    /** The next free unit number for an engine, like CL-07. */
+    public static function nextUnit(string $provider): string
+    {
+        $prefix = $provider === 'claude' ? 'CL' : 'CX';
+        $next = self::where('unit', 'like', "{$prefix}-%")->pluck('unit')->map(fn (string $u) => (int) substr($u, 3))->max() + 1;
+
+        return sprintf('%s-%02d', $prefix, $next);
     }
 
     /** @return BelongsTo<Project, $this> */

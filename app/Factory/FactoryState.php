@@ -46,7 +46,8 @@ class FactoryState
 
         return [
             'projects' => $projects->map(fn (Project $p) => $this->project($p))->values(),
-            'droids' => $droids->map(fn (Droid $d) => [
+            // Retired sub-droids stay in the slug map for the feed and runs, but leave the roster.
+            'droids' => $droids->whereNull('retired_at')->map(fn (Droid $d) => [
                 'id' => $d->slug,
                 'unit' => $d->unit,
                 'name' => $d->name,
@@ -56,6 +57,7 @@ class FactoryState
                 'level' => $d->level,
                 'department' => $d->department,
                 'manager' => $this->hierarchy->manager($d)?->slug,
+                'temporary' => $d->temporary ?: null,
                 'status' => $d->status,
                 'project' => $d->project?->slug,
                 'task' => $d->task?->number,
