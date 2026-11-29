@@ -17,6 +17,8 @@ export type Project = {
     autoBuild?: boolean;
     /** The autopilot merges approved pull requests whose checks pass. */
     autoMerge?: boolean;
+    /** The Product Owner plans cards and the Producer proposes what comes next, on their own. */
+    autoPlan?: boolean;
     /** Card pull requests merge into this branch (develop by default). */
     workBranch?: string;
     /** Releases merge into this branch; null is the repository's default branch. */

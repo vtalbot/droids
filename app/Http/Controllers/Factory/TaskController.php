@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Factory;
 
 use App\Factory\AssignDroid;
 use App\Factory\Autopilot;
-use App\GitHub\RepositoryWriter;
+use App\Factory\Cards;
 use App\Models\Droid;
 use App\Models\Feature;
 use App\Models\Project;
@@ -14,13 +14,12 @@ use App\Runs\Review;
 use App\Runs\RunQueue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class TaskController extends Controller
 {
     /** Create one or more tasks (issues) in a project, optionally under a roadmap feature. */
-    public function store(Request $request, Project $project, RepositoryWriter $writer): JsonResponse
+    public function store(Request $request, Project $project, Cards $cards): JsonResponse
     {
         $data = $request->validate([
             'tasks' => ['required', 'array', 'min:1', 'max:50'],
@@ -35,72 +34,11 @@ class TaskController extends Controller
             'tasks.*.feature_name' => ['sometimes', 'nullable', 'string', 'max:120'],
         ]);
 
-        if ($project->isLinked()) {
-            $numbers = $this->github(fn () => array_map(function (array $t) use ($project, $writer) {
-                $feature = $this->featureFor($project, $t);
-                $task = $writer->createIssue($project, $t['title'], $t['labels'] ?? [], $feature?->milestone, $t['body'] ?? null);
-                $task->update(['engine' => $t['engine'] ?? null, 'feature_id' => $feature->id ?? $task->feature_id]);
-                if ($blockers = Task::blockersIn($t['body'] ?? null)) {
-                    $task->blockOn($blockers);
-                }
-
-                return $task->number;
-            }, $data['tasks']));
-
-            return $this->state(['numbers' => $numbers], 201);
-        }
-
-        $numbers = DB::transaction(function () use ($data, $project) {
-            $next = (int) $project->tasks()->max('number') + 1;
-            $position = (int) $project->tasks()->max('position') + 1;
-            $numbers = [];
-
-            foreach ($data['tasks'] as $t) {
-                $feature = $this->featureFor($project, $t);
-
-                $task = $project->tasks()->create([
-                    'number' => $next,
-                    'title' => $t['title'],
-                    'column' => 'backlog',
-                    'labels' => $t['labels'] ?? [],
-                    'engine' => $t['engine'] ?? null,
-                    'feature_id' => $feature?->id,
-                    'position' => $position++,
-                ]);
-                if ($blockers = Task::blockersIn($t['body'] ?? null)) {
-                    $task->blockOn($blockers);
-                }
-                $numbers[] = $next++;
-            }
-
-            return $numbers;
-        });
+        $numbers = $project->isLinked()
+            ? $this->github(fn () => $cards->create($project, $data['tasks']))
+            : $cards->create($project, $data['tasks']);
 
         return $this->state(['numbers' => $numbers], 201);
-    }
-
-    /** @param array<string, mixed> $t */
-    private function featureFor(Project $project, array $t): ?Feature
-    {
-        if (isset($t['feature'])) {
-            return $this->feature($project, (int) $t['feature']);
-        }
-        if (! isset($t['milestone'])) {
-            return null;
-        }
-        $milestone = $project->milestones()->findOrFail((int) $t['milestone']);
-        $name = trim((string) ($t['feature_name'] ?? '')) ?: 'Unsorted';
-        $feature = $milestone->features()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->first();
-
-        return $feature ?? $milestone->features()->create([
-            'name' => $name,
-            'position' => (int) $milestone->features()->max('position') + 1,
-        ]);
-    }
-
-    private function feature(Project $project, int $id): Feature
-    {
-        return Feature::whereKey($id)->whereHas('milestone', fn ($q) => $q->where('project_id', $project->id))->firstOrFail();
     }
 
     public function update(Request $request, Project $project, int $number): JsonResponse

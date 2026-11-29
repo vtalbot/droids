@@ -5,6 +5,7 @@ namespace App\Runs;
 use App\Factory\Escalations;
 use App\Factory\Hierarchy;
 use App\Factory\Meetings;
+use App\Factory\Planning;
 use App\Factory\RunTree;
 use App\Factory\Skills;
 use App\GitHub\RepositoryWriter;
@@ -141,7 +142,7 @@ class Conversation
 
         return implode("\n", [...$lines,
             '',
-            in_array($run->kind, ['decide', 'consult', 'brief', 'meeting'], true) ? 'Your task:' : 'The person now says:',
+            in_array($run->kind, ['decide', 'consult', 'brief', 'meeting'], true) || $run->autonomous ? 'Your task:' : 'The person now says:',
             (string) $run->input,
             '',
             'Answer with one JSON object and nothing else: no code fence, no text around it. Its shape:',
@@ -468,9 +469,20 @@ class Conversation
         ]));
 
         $slug = $run->project?->slug;
+        // Plans and proposals the factory asked for are applied at once; the person's own wait for their click.
+        if ($slug && $run->kind === 'plan' && ($items = $this->drafts($data['drafts'] ?? null))) {
+            $card = $this->say($run, 'drafts', ['project' => $slug, 'items' => $items]);
+            if ($run->autonomous) {
+                app(Planning::class)->drafted($run, $items, $card);
+            }
+        }
+        if ($slug && $run->kind === 'propose' && ($items = $this->proposals($data['proposals'] ?? null))) {
+            $card = $this->say($run, 'proposals', ['project' => $slug, 'items' => $items]);
+            if ($run->autonomous) {
+                app(Planning::class)->proposed($run, $items, $card);
+            }
+        }
         match ($run->kind) {
-            'plan' => $slug && ($items = $this->drafts($data['drafts'] ?? null)) ? $this->say($run, 'drafts', ['project' => $slug, 'items' => $items]) : null,
-            'propose' => $slug && ($items = $this->proposals($data['proposals'] ?? null)) ? $this->say($run, 'proposals', ['project' => $slug, 'items' => $items]) : null,
             'chat' => $slug ? $this->sayActions($run, $slug, $data) : null,
             'triage' => $run->project ? $this->triaged($run->project, $data, $run->droid) : null,
             'recruit' => ($items = $this->candidates($data['candidates'] ?? null)) ? $this->say($run, 'candidates', ['items' => $items]) : null,
@@ -560,9 +572,9 @@ class Conversation
     }
 
     /** @param array<string, mixed> $payload */
-    private function say(Run $run, string $kind, array $payload): void
+    private function say(Run $run, string $kind, array $payload): ChatMessage
     {
-        ChatMessage::create([
+        return ChatMessage::create([
             'droid_id' => $run->droid_id,
             'topic' => self::storedTopic((string) $run->topic),
             'kind' => $kind,

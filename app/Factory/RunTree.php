@@ -103,7 +103,7 @@ class RunTree
         if (str_starts_with((string) $run->topic, 'ceo:')) {
             $lines = [
                 'You are the CEO of this software factory: the top of the droid hierarchy across every project. The person only looks at a global view, so you keep every project moving.',
-                'Look at the portfolio below. Brief the seats that should act (a Producer to rebalance a crew, a Director to set a standard, a Product Owner to re-plan a milestone), write lessons for every project, or do nothing when all is well.',
+                'Look at the portfolio below. Brief the seats that should act (a Director to set a standard or pass work down to a project\'s Producer, Product Owner or Leads), write lessons for every project, or do nothing when all is well.',
                 '',
                 'The portfolio:',
             ];
@@ -114,7 +114,7 @@ class RunTree
             $lines = [($from ? "{$from->unit} {$from->name}, the ".Hierarchy::levelName($from->level).', sent you a brief.' : 'You have a brief.').' Do it from what you can read, then report back in "report": what you found or decided, in a few sentences.'];
         }
         $lines[] = '';
-        $lines[] = 'Droids you can brief, by unit (at your level or below):';
+        $lines[] = 'Droids you can brief, by unit (your reports, one level down the chain):';
         $lines = [...$lines, ...($this->briefable($droid, $run->project)->map(fn (Droid $d) => "- {$d->unit} {$d->name}: {$d->role}, ".Hierarchy::levelName($d->level).($d->project ? " on {$d->project->name}" : ''))->all() ?: ['- Nobody.'])];
         $lines[] = '';
         $lines[] = 'To get work done below you, put briefs in "spawn": {"droid": unit, "brief": "..."} for a droid above, or, '
@@ -147,6 +147,9 @@ class RunTree
         }
         if ($run->project && is_string($data['message'] ?? null) && $run->parent_run_id === null) {
             ChatMessage::create(['droid_id' => $droid->id, 'topic' => "discuss:{$run->project->slug}", 'kind' => 'agent', 'payload' => ['text' => Str::limit($data['message'], 3000)]]);
+        } elseif ($run->project && ($boss = $run->parent?->droid) && $run->topic === "brief:{$run->parent_run_id}") {
+            // A report goes back up where the brief came down.
+            ChatMessage::create(['droid_id' => $droid->id, 'topic' => "discuss:{$run->project->slug}", 'kind' => 'agent', 'payload' => ['text' => "**Report to {$boss->unit} {$boss->name}:** ".self::report($run)]]);
         }
 
         return $spawned;
@@ -195,6 +198,10 @@ class RunTree
                 'status' => 'queued',
             ]);
             Activity::create(['droid_id' => $droid->id, 'text' => "Briefed {$child->unit} {$child->name}: ".Str::limit($brief, 150)]);
+            // The person sees the chain talk in the project discussion.
+            if ($project) {
+                ChatMessage::create(['droid_id' => $droid->id, 'topic' => "discuss:{$project->slug}", 'kind' => 'agent', 'payload' => ['text' => "**To {$child->unit} {$child->name}, ".Hierarchy::levelName($child->level).':** '.Str::limit($brief, 2000)]]);
+            }
             $done[] = "{$child->unit} {$child->name}";
             $live++;
         }
@@ -247,14 +254,32 @@ class RunTree
         return Str::limit(is_string($report) ? $report : trim($text), 1500);
     }
 
-    /** @return Collection<int, Droid> */
+    /**
+     * The droids a droid may brief: its reports, one level of the chain down.
+     * The CEO briefs the Directors (or the project seats when there are none),
+     * a Director the Producers, Product Owners and its department's Leads,
+     * and those seats the droids below them on their project.
+     *
+     * @return Collection<int, Droid>
+     */
     private function briefable(Droid $droid, ?Project $project)
     {
         $level = $droid->level ?? Hierarchy::EXECUTOR;
+        $query = Droid::with('project')->where('temporary', false)->whereNull('retired_at')->whereKeyNot($droid->id)->whereNotNull('level');
+        if ($level === Hierarchy::CEO) {
+            $directors = (clone $query)->where('level', Hierarchy::DIRECTOR)->exists();
+            $query->when($directors, fn ($q) => $q->where('level', Hierarchy::DIRECTOR), fn ($q) => $q->whereBetween('level', [Hierarchy::LEAD, Hierarchy::PRODUCER]));
+        } elseif ($level === Hierarchy::DIRECTOR) {
+            $query->whereBetween('level', [Hierarchy::LEAD, Hierarchy::PRODUCER])
+                ->where(fn ($q) => $q->where('level', '>', Hierarchy::LEAD)->orWhere('department', $droid->department));
+        } elseif ($level >= Hierarchy::LEAD) {
+            $query->where('level', '<', $level)->where('project_id', $droid->project_id)
+                ->when($level === Hierarchy::LEAD, fn ($q) => $q->where('department', $droid->department));
+        } else {
+            return new Collection;
+        }
 
-        return Droid::with('project')->where('temporary', false)->whereKeyNot($droid->id)->whereNotNull('level')->where('level', '<=', $level)
-            ->when($project && ! Hierarchy::isGlobal($droid->level), fn ($q) => $q->where(fn ($q) => $q->where('project_id', $project->id)->orWhereNull('project_id')))
-            ->when(! Hierarchy::isGlobal($droid->level), fn ($q) => $q->where('level', '<', Hierarchy::DIRECTOR))
+        return $query->when($project && Hierarchy::isGlobal($level), fn ($q) => $q->where('project_id', $project->id))
             ->orderByDesc('level')->orderBy('unit')->limit(30)->get();
     }
 
@@ -276,8 +301,8 @@ class RunTree
             return null;
         }
         $level = Hierarchy::seatFor($role)[0];
-        if ($level === null || $level > ($parent->level ?? Hierarchy::EXECUTOR)) {
-            return null; // never above the droid that spawns it
+        if ($level === null || $level >= ($parent->level ?? Hierarchy::EXECUTOR)) {
+            return null; // always below the droid that spawns it
         }
         $provider = ($spec['provider'] ?? null) === 'codex' ? 'codex' : $parent->provider;
         $models = EngineModel::labels()[$provider] ?? [];

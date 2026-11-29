@@ -482,8 +482,10 @@ function Autopilot({
         k.startsWith(`answer:${pid}:`),
     ).length;
     const builders = crew.filter((d) => d.role === 'Builder').length;
+    const owner = crew.find((d) => d.level === 2 && !d.temporary);
+    const producer = crew.find((d) => d.level === 3 && !d.temporary);
     const toggle = (
-        key: 'auto_triage' | 'auto_build' | 'auto_merge',
+        key: 'auto_triage' | 'auto_build' | 'auto_merge' | 'auto_plan',
         v: boolean,
     ) =>
         void save('PATCH', `/factory/projects/${encodeURIComponent(pid)}`, {
@@ -491,6 +493,21 @@ function Autopilot({
         });
     return (
         <>
+            <label className="flex items-start gap-3 text-sm">
+                <Switch
+                    className="mt-0.5"
+                    checked={p.autoPlan !== false}
+                    onCheckedChange={(v) => toggle('auto_plan', v)}
+                />
+                <span>
+                    Plan what comes next
+                    <span className="block text-xs text-muted-foreground">
+                        {owner || producer
+                            ? `${owner ? `${owner.unit} ${owner.name}, the Product Owner, plans the cards of the next milestone when the queue runs low.` : 'Add a Planner as Product Owner to plan cards on its own.'} ${producer ? `${producer.unit} ${producer.name}, the Producer, proposes the next milestone when every one ahead is planned.` : 'Add an Orchestrator as Producer to propose milestones on its own.'} You talk to them in the planning chat.`
+                            : 'Add a Planner (Product Owner) and an Orchestrator (Producer) to the crew to plan and propose on their own.'}
+                    </span>
+                </span>
+            </label>
             <label className="flex items-start gap-3 text-sm">
                 <Switch
                     className="mt-0.5"
