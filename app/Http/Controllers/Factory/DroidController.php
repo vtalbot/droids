@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class DroidController extends Controller
 {
@@ -52,6 +53,9 @@ class DroidController extends Controller
 
     /** Roles that build cards from Ready. */
     public const BUILDING_ROLES = ['Builder', 'Fixer', 'Docs', 'Tester'];
+
+    /** The engines, as the person knows them. */
+    public const ENGINES = ['claude' => 'Claude', 'codex' => 'Codex'];
 
     /** The models offered per engine, as the UI labels them. */
     public const MODELS = [
@@ -102,7 +106,8 @@ class DroidController extends Controller
     {
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:40'],
-            'model' => ['sometimes', 'string', Rule::in([...EngineModel::labels()[$droid->provider] ?? [], $droid->model])],
+            'provider' => ['sometimes', Rule::in(array_keys(self::MODELS))],
+            'model' => ['sometimes', 'string', 'max:60'],
             'role' => ['sometimes', Rule::in(self::ROLES)],
             'department' => ['sometimes', 'nullable', Rule::in(Hierarchy::DEPARTMENTS)],
             'autonomy' => ['sometimes', Rule::in(['ask', 'pr', 'merge'])],
@@ -111,6 +116,12 @@ class DroidController extends Controller
             'add_rules.*' => ['string', 'max:300'],
             'project' => ['sometimes', 'nullable', 'string', 'exists:projects,slug'],
         ]);
+
+        $provider = $data['provider'] ?? $droid->provider;
+        $offered = EngineModel::labels()[$provider] ?? [];
+        if (isset($data['model']) && ! in_array($data['model'], $provider === $droid->provider ? [...$offered, $droid->model] : $offered, true)) {
+            throw ValidationException::withMessages(['model' => "{$data['model']} is not a model of ".self::ENGINES[$provider].'.']);
+        }
 
         if (array_key_exists('project', $data)) {
             $project = $data['project'] !== null ? Project::where('slug', $data['project'])->first() : null;
@@ -125,6 +136,11 @@ class DroidController extends Controller
         if (array_key_exists('project', $data) && $data['project'] !== null && Hierarchy::isGlobal(Hierarchy::seatFor($data['role'] ?? $droid->role)[0])) {
             abort(422, "A {$droid->role} serves every project, so it is not placed on one.");
         }
+        if ($provider !== $droid->provider) {
+            $this->switchEngine($droid, $provider, $data['model'] ?? EngineModel::equivalent($droid->provider, $droid->model, $provider));
+            unset($data['model']);
+        }
+
         $changed = array_intersect_key($data, array_flip(['name', 'model', 'role', 'department', 'autonomy', 'instructions']));
         $droid->fill($changed);
         if (array_intersect(array_keys($changed), ['name', 'role']) !== [] && $droid->isDirty(['name', 'role'])) {
@@ -140,6 +156,22 @@ class DroidController extends Controller
         $droid->save();
 
         return $this->state();
+    }
+
+    /**
+     * Move a droid to the other engine. It keeps its slug, history and
+     * assignments, takes a unit number of the new engine (CL- for Claude,
+     * CX- for Codex), and its queued runs go to that engine's subscriptions
+     * when a worker claims them. A run already going finishes where it is.
+     */
+    private function switchEngine(Droid $droid, string $provider, string $model): void
+    {
+        $from = $droid->unit;
+        $droid->provider = $provider;
+        $droid->model = $model;
+        $droid->unit = Droid::nextUnit($provider);
+        // Starts with "switched to" so the Orchestrator holds the new model for a while.
+        Activity::create(['droid_id' => $droid->id, 'text' => 'switched to '.self::ENGINES[$provider]." on {$model}, was {$from}"]);
     }
 
     /** Run the droid's failed task run again, on its current model. */
