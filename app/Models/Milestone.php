@@ -32,6 +32,12 @@ class Milestone extends Model
         return $this->belongsTo(Project::class);
     }
 
+    /** @return HasMany<Release, $this> */
+    public function releases(): HasMany
+    {
+        return $this->hasMany(Release::class)->orderByDesc('id');
+    }
+
     /** @return HasMany<Feature, $this> */
     public function features(): HasMany
     {

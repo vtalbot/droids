@@ -602,9 +602,19 @@ export type Milestone = {
     id: string;
     name: string;
     due: string;
+    /** Due date as YYYY-MM-DD, for editing. */
+    dueOn?: string | null;
     state: 'done' | 'active' | 'planned';
     goal: string;
     features: Feature[];
+    /** The release PR that ships it, once one is open or merged. */
+    release?: {
+        number: number;
+        tag: string;
+        state: 'open' | 'merged';
+        url: string;
+        checks: Partial<Record<'pass' | 'fail' | 'pending', number>>;
+    } | null;
 };
 
 /** A droid the planner suggests assembling for a project. */

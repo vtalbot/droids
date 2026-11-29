@@ -180,9 +180,9 @@ class Conversation
             return ['You are proposing what comes next, but no project is selected.'];
         }
         $roadmap = [];
-        foreach ($project->milestones()->with('features')->orderBy('position')->get() as $m) {
+        foreach ($project->milestones()->with('features')->get() as $m) {
             $features = $m->features->pluck('name')->implode('; ');
-            $roadmap[] = "- {$m->name} ({$m->state})".($m->goal ? ": {$m->goal}" : '').($features ? " Features: {$features}" : '');
+            $roadmap[] = "- {$m->name} ({$m->state}".($m->due_on ? ', due '.$m->due_on->toDateString() : '').')'.($m->goal ? ": {$m->goal}" : '').($features ? " Features: {$features}" : '');
         }
 
         return [
@@ -1135,7 +1135,7 @@ class Conversation
     /** @return list<string> */
     private function openMilestones(Project $project): array
     {
-        $names = $project->milestones()->where('state', '!=', 'done')->orderBy('position')->pluck('name')->all();
+        $names = $project->milestones()->where('state', '!=', 'done')->pluck('name')->all();
 
         return $names ? ['Open milestones: '.implode('; ', $names).'.'] : [];
     }
@@ -1161,7 +1161,7 @@ class Conversation
 
     private function activeMilestone(Project $project): ?Milestone
     {
-        return $project->milestones()->with('features')->orderByRaw("state = 'active' desc")->orderBy('position')->first();
+        return $project->milestones()->with('features')->reorder()->orderByRaw("state = 'active' desc")->orderByRaw('due_on is null')->orderBy('due_on')->orderBy('position')->first();
     }
 
     /** @return list<string> */

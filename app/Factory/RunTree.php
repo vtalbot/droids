@@ -76,7 +76,7 @@ class RunTree
         foreach (Project::orderBy('id')->get() as $p) {
             $open = $p->tasks()->where('column', '!=', 'done')->count();
             $done = $p->tasks()->where('column', 'done')->count();
-            $milestone = $p->milestones()->where('state', '!=', 'done')->orderBy('position')->first();
+            $milestone = $p->milestones()->where('state', '!=', 'done')->first();
             $parked = Escalation::where('project_id', $p->id)->where('status', 'parked')->count();
             $pending = Escalation::where('project_id', $p->id)->whereIn('status', Escalation::PENDING)->count();
             $seats = Droid::where('project_id', $p->id)->where('temporary', false)->whereNotNull('level')->where('level', '>', 0)->orderByDesc('level')->get()

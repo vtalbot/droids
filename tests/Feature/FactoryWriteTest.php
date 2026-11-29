@@ -143,6 +143,32 @@ class FactoryWriteTest extends TestCase
         $this->assertSame(['Profile switching'], $milestone->features()->pluck('name')->all());
     }
 
+    public function test_milestones_can_be_edited_and_the_roadmap_follows_due_dates(): void
+    {
+        $ink = Project::where('slug', 'ink')->firstOrFail();
+        $later = $ink->milestones()->create(['name' => 'Later', 'state' => 'planned', 'position' => 1, 'due_on' => '2027-06-01']);
+        $sooner = $ink->milestones()->create(['name' => 'Sooner', 'state' => 'planned', 'position' => 2, 'due_on' => '2027-05-01']);
+
+        $this->patchJson("/factory/milestones/{$later->id}", ['name' => 'Soonest', 'due_on' => '2027-01-02', 'goal' => 'First'])
+            ->assertOk();
+        $this->assertSame('2027-01-02', $later->fresh()->due_on?->toDateString());
+        $this->assertSame('Soonest', $later->fresh()->name);
+
+        $names = collect($this->getJson('/factory/state')->json('store.roadmap.ink'))->pluck('name');
+        $this->assertTrue($names->search('Soonest') < $names->search('Sooner'));
+        $this->assertSame('2027-01-02', collect($this->getJson('/factory/state')->json('store.roadmap.ink'))->firstWhere('name', 'Soonest')['dueOn']);
+
+        // One milestone is in progress at a time, and shipping it starts the next.
+        $this->patchJson("/factory/milestones/{$sooner->id}", ['state' => 'active'])->assertOk();
+        $this->assertSame(1, $ink->milestones()->where('state', 'active')->count());
+        $this->patchJson("/factory/milestones/{$sooner->id}", ['state' => 'done'])->assertOk();
+        $this->assertSame(1, $ink->milestones()->where('state', 'active')->count());
+
+        $this->patchJson("/factory/milestones/{$sooner->id}", ['due_on' => 'tomorrow'])->assertUnprocessable();
+        $this->patchJson("/factory/milestones/{$sooner->id}", ['due_on' => null])->assertOk();
+        $this->assertNull($sooner->fresh()->due_on);
+    }
+
     public function test_api_key_subscriptions_store_the_key_encrypted_and_never_return_it(): void
     {
         $response = $this->postJson('/factory/subscriptions', [

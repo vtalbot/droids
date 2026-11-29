@@ -85,7 +85,17 @@ class Project extends Model
     /** @return HasMany<Milestone, $this> */
     public function milestones(): HasMany
     {
-        return $this->hasMany(Milestone::class)->orderBy('position');
+        // The roadmap runs by due date; milestones without one come last, in the order they were added.
+        return $this->hasMany(Milestone::class)->orderByRaw('due_on is null')->orderBy('due_on')->orderBy('position');
+    }
+
+    /** Make the soonest-due planned milestone the active one when none is. */
+    public function ensureActiveMilestone(): void
+    {
+        if ($this->milestones()->where('state', 'active')->exists()) {
+            return;
+        }
+        $this->milestones()->where('state', 'planned')->first()?->update(['state' => 'active']);
     }
 
     /** @return HasMany<Release, $this> */

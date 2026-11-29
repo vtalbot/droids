@@ -55,6 +55,13 @@ import {
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
     Dialog,
     DialogContent,
     DialogDescription,
@@ -656,6 +663,7 @@ function Overview({ store, p, openChat, askHr }: Props & { p: P }) {
 function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
     const ms = store.roadmap[p.id] ?? [];
     const [addOpen, setAddOpen] = useState(false);
+    const [editing, setEditing] = useState<Milestone | null>(null);
     const active = ms.find((m) => m.state === 'active')?.id;
     const save = useSave();
     const addTask = async (fid: string, mid: string, title: string) => {
@@ -767,55 +775,72 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
                     const pr = msProgress(store, p.id, m);
                     return (
                         <AccordionItem key={m.id} value={m.id} className="px-4">
-                            <AccordionTrigger className="items-center gap-4 hover:no-underline">
-                                <div className="grid min-w-0 flex-1 gap-1.5 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center sm:gap-6">
-                                    <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-base font-semibold">
-                                                {m.name}
-                                            </span>
-                                            <Badge
-                                                variant="outline"
-                                                className={cn(
-                                                    'rounded-full font-normal',
-                                                    m.state === 'active' &&
-                                                        'border-working/40 text-working',
-                                                    m.state === 'done' &&
-                                                        'border-done/40 text-done',
-                                                )}
-                                            >
-                                                {m.state === 'done'
-                                                    ? 'Shipped'
-                                                    : m.state === 'active'
-                                                      ? 'In progress'
-                                                      : 'Planned'}
-                                            </Badge>
-                                            <span className="text-sm font-normal text-muted-foreground">
-                                                {m.due}
-                                            </span>
+                            <div className="flex items-center gap-1">
+                                <AccordionTrigger className="flex-1 items-center gap-4 hover:no-underline">
+                                    <div className="grid min-w-0 flex-1 gap-1.5 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center sm:gap-6">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="text-base font-semibold">
+                                                    {m.name}
+                                                </span>
+                                                <Badge
+                                                    variant="outline"
+                                                    className={cn(
+                                                        'rounded-full font-normal',
+                                                        m.state === 'active' &&
+                                                            'border-working/40 text-working',
+                                                        m.state === 'done' &&
+                                                            'border-done/40 text-done',
+                                                    )}
+                                                >
+                                                    {m.state === 'done'
+                                                        ? 'Shipped'
+                                                        : m.state === 'active'
+                                                          ? 'In progress'
+                                                          : 'Planned'}
+                                                </Badge>
+                                                <span className="text-sm font-normal text-muted-foreground">
+                                                    {m.due}
+                                                </span>
+                                            </div>
+                                            <div className="truncate text-sm font-normal text-muted-foreground">
+                                                {m.goal}
+                                            </div>
                                         </div>
-                                        <div className="truncate text-sm font-normal text-muted-foreground">
-                                            {m.goal}
+                                        <div className="grid gap-1">
+                                            <div className="flex justify-between text-xs font-normal text-muted-foreground">
+                                                <span>
+                                                    {m.features.length} features
+                                                    · {pr.done}/{pr.total} tasks
+                                                </span>
+                                                <span className="tabular-nums">
+                                                    {pr.pct}%
+                                                </span>
+                                            </div>
+                                            <Progress
+                                                value={pr.pct}
+                                                className="h-1.5"
+                                            />
                                         </div>
                                     </div>
-                                    <div className="grid gap-1">
-                                        <div className="flex justify-between text-xs font-normal text-muted-foreground">
-                                            <span>
-                                                {m.features.length} features ·{' '}
-                                                {pr.done}/{pr.total} tasks
-                                            </span>
-                                            <span className="tabular-nums">
-                                                {pr.pct}%
-                                            </span>
-                                        </div>
-                                        <Progress
-                                            value={pr.pct}
-                                            className="h-1.5"
-                                        />
-                                    </div>
-                                </div>
-                            </AccordionTrigger>
+                                </AccordionTrigger>
+                                <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-8 shrink-0 text-muted-foreground"
+                                    aria-label={`Edit ${m.name}`}
+                                    onClick={() => setEditing(m)}
+                                >
+                                    <PencilIcon />
+                                </Button>
+                            </div>
                             <AccordionContent className="grid gap-2 pb-4">
+                                <ShipStatus
+                                    m={m}
+                                    pct={pr.pct}
+                                    total={pr.total}
+                                    autoMerge={!!p.autoMerge}
+                                />
                                 {m.features.map((f) => {
                                     const d = f.tasks.filter(
                                         (t) =>
@@ -997,10 +1022,10 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
                     );
                 })}
             </Accordion>
-            <AddMilestone
+            <MilestoneDialog
                 open={addOpen}
                 onOpenChange={setAddOpen}
-                onAdd={async (m) => {
+                onSave={async (m) => {
                     const res = await save(
                         'POST',
                         `/factory/projects/${encodeURIComponent(p.id)}/milestones`,
@@ -1010,6 +1035,24 @@ function Roadmap({ store, p, openTask, propose }: Props & { p: P }) {
                     return !!res;
                 }}
             />
+            {editing && (
+                <MilestoneDialog
+                    key={editing.id}
+                    open
+                    milestone={editing}
+                    linked={p.linked}
+                    onOpenChange={(o) => !o && setEditing(null)}
+                    onSave={async (m) => {
+                        const res = await save(
+                            'PATCH',
+                            `/factory/milestones/${editing.id.slice(1)}`,
+                            m,
+                        );
+                        if (res) toast.success(`${m.name} saved`);
+                        return !!res;
+                    }}
+                />
+            )}
         </div>
     );
 }
@@ -1058,22 +1101,84 @@ function AddInline({
     );
 }
 
-function AddMilestone({
+/** Where a milestone is on its way to the release branch, once its cards are merged. */
+function ShipStatus({
+    m,
+    pct,
+    total,
+    autoMerge,
+}: {
+    m: Milestone;
+    pct: number;
+    total: number;
+    autoMerge: boolean;
+}) {
+    const r = m.release;
+    let text: string | null = null;
+    if (m.state === 'done') {
+        text = r
+            ? `Shipped with release PR #${r.number} (${r.tag}).`
+            : 'Shipped.';
+    } else if (r?.state === 'open') {
+        const fail = r.checks.fail ?? 0;
+        const pending = r.checks.pending ?? 0;
+        text = !autoMerge
+            ? `Release PR #${r.number} is open. Auto-merge is off for this project, so merge it on GitHub to ship this milestone.`
+            : fail
+              ? `Release PR #${r.number} has ${fail} failing check${fail > 1 ? 's' : ''}, so it waits for a fix before it merges.`
+              : pending
+                ? `Release PR #${r.number} is waiting for its checks, then it merges and ships this milestone.`
+                : `Release PR #${r.number} is open and merges on the next pass once its checks are in.`;
+    } else if (total > 0 && pct === 100) {
+        text =
+            'Every card is merged. Within a minute it either opens a release PR from the work branch, or ships right away when that work is already on the release branch.';
+    }
+    if (!text) return null;
+    return (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
+            <span className="flex-1">{text}</span>
+            {r && (
+                <a
+                    href={r.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-foreground underline-offset-4 hover:underline"
+                >
+                    PR #{r.number}
+                </a>
+            )}
+        </div>
+    );
+}
+
+type MilestoneFields = {
+    name: string;
+    due_on: string | null;
+    goal: string;
+    state?: Milestone['state'];
+};
+
+/** Add a milestone, or edit one when `milestone` is given. */
+function MilestoneDialog({
     open,
     onOpenChange,
-    onAdd,
+    onSave,
+    milestone,
+    linked,
 }: {
     open: boolean;
     onOpenChange: (o: boolean) => void;
-    onAdd: (m: {
-        name: string;
-        due_on: string | null;
-        goal: string;
-    }) => Promise<boolean>;
+    onSave: (m: MilestoneFields) => Promise<boolean>;
+    milestone?: Milestone;
+    linked?: boolean;
 }) {
-    const [name, setName] = useState('');
-    const [due, setDue] = useState('');
-    const [goal, setGoal] = useState('');
+    const [name, setName] = useState(milestone?.name ?? '');
+    const [due, setDue] = useState(milestone?.dueOn ?? '');
+    const [goal, setGoal] = useState(milestone?.goal ?? '');
+    const [state, setState] = useState<Milestone['state']>(
+        milestone?.state ?? 'planned',
+    );
+    const [busy, setBusy] = useState(false);
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[460px]">
@@ -1081,23 +1186,36 @@ function AddMilestone({
                     className="grid gap-4"
                     onSubmit={async (e) => {
                         e.preventDefault();
-                        const ok = await onAdd({
-                            name: name.trim() || 'New milestone',
+                        setBusy(true);
+                        const ok = await onSave({
+                            name:
+                                name.trim() ||
+                                milestone?.name ||
+                                'New milestone',
                             due_on: due || null,
                             goal,
+                            ...(milestone ? { state } : {}),
                         });
+                        setBusy(false);
                         if (!ok) return;
-                        setName('');
-                        setDue('');
-                        setGoal('');
+                        if (!milestone) {
+                            setName('');
+                            setDue('');
+                            setGoal('');
+                        }
                         onOpenChange(false);
                     }}
                 >
                     <DialogHeader>
-                        <DialogTitle>Add a milestone</DialogTitle>
+                        <DialogTitle>
+                            {milestone ? 'Edit milestone' : 'Add a milestone'}
+                        </DialogTitle>
                         <DialogDescription>
-                            It's created as a GitHub milestone on the
-                            repository.
+                            {milestone
+                                ? linked
+                                    ? 'Changes are saved to its GitHub milestone too. The roadmap is ordered by due date.'
+                                    : 'The roadmap is ordered by due date.'
+                                : "It's created as a GitHub milestone on the repository."}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-2">
@@ -1116,7 +1234,6 @@ function AddMilestone({
                             type="date"
                             value={due}
                             onChange={(e) => setDue(e.target.value)}
-                            placeholder="Feb 27"
                         />
                     </div>
                     <div className="grid gap-2">
@@ -1128,6 +1245,32 @@ function AddMilestone({
                             placeholder="What's true for users when this ships?"
                         />
                     </div>
+                    {milestone && (
+                        <div className="grid gap-2">
+                            <Label htmlFor="ms-state">State</Label>
+                            <Select
+                                value={state}
+                                onValueChange={(v) =>
+                                    setState(v as Milestone['state'])
+                                }
+                            >
+                                <SelectTrigger id="ms-state">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="planned">
+                                        Planned
+                                    </SelectItem>
+                                    <SelectItem value="active">
+                                        In progress
+                                    </SelectItem>
+                                    <SelectItem value="done">
+                                        Shipped
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    )}
                     <DialogFooter>
                         <Button
                             type="button"
@@ -1136,7 +1279,9 @@ function AddMilestone({
                         >
                             Cancel
                         </Button>
-                        <Button type="submit">Add milestone</Button>
+                        <Button type="submit" disabled={busy}>
+                            {milestone ? 'Save' : 'Add milestone'}
+                        </Button>
                     </DialogFooter>
                 </form>
             </DialogContent>
