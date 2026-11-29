@@ -101,6 +101,7 @@ import {
     type Droid,
     type FeedItem,
     type Issue,
+    type Lesson,
     type Milestone,
     type PR,
     type Priority,
@@ -110,6 +111,7 @@ import {
     type Subscription,
 } from '@/factory/data';
 import { NavUser } from '@/components/nav-user';
+import { OrgChart } from '@/factory/org-chart';
 import {
     applyServerStore,
     request,
@@ -157,6 +159,7 @@ export type Store = {
         string,
         { text: string; by?: string | null; updated?: string | null }
     >;
+    lessons?: Lesson[];
     workers?: { total: number; online: number };
 };
 export type Run = {
@@ -2046,6 +2049,7 @@ function Roster({
                 <ProviderFilter filter={filter} setFilter={setFilter} />
             </div>
             <div className="p-4 md:p-6">
+                <OrgChart store={store} project={project} />
                 <div className="overflow-x-auto rounded-xl border">
                     <Table className="table-stack min-w-[1120px]">
                         <TableHeader>

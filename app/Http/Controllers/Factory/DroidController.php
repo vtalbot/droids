@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Factory;
 
+use App\Factory\Hierarchy;
 use App\Models\Activity;
 use App\Models\ChatMessage;
 use App\Models\Droid;
@@ -17,7 +18,7 @@ use Illuminate\Validation\Rule;
 
 class DroidController extends Controller
 {
-    public const ROLES = ['Builder', 'Reviewer', 'Planner', 'Designer', 'Tester', 'Docs', 'Triager', 'Fixer', 'Copywriter', 'Mechanic', 'Orchestrator', 'HR'];
+    public const ROLES = ['Builder', 'Reviewer', 'Planner', 'Designer', 'Tester', 'Docs', 'Triager', 'Fixer', 'Copywriter', 'Mechanic', 'Orchestrator', 'HR', 'Tech Lead', 'QA Lead', 'Director', 'CEO'];
 
     /**
      * What each role does and the model that fits it. Light roles run well on
@@ -36,6 +37,10 @@ class DroidController extends Controller
         'Mechanic' => ['looks at blocked droids on its project and retries them, switches a model that is not available, or asks the person', 'Sonnet 5.5 or Haiku 5.5'],
         'Orchestrator' => ['sets who works on which card, hands a stuck card\'s question to the droid that can answer it, and resizes each droid\'s model and skills to its work', 'Sonnet 5.5'],
         'HR' => ['proposes new droids to hire', 'Sonnet 5.5'],
+        'Tech Lead' => ['leads the engineering droids on a project: decides the technical approach when a builder is stuck, splits cards and reassigns within the team', 'Sonnet 5.5'],
+        'QA Lead' => ['leads reviewers and testers on a project: settles review disagreements and owns release reviews', 'Sonnet 5.5'],
+        'Director' => ['leads one department across every project: sets its standards and decides architecture changes', 'Opus 5.5'],
+        'CEO' => ['tops the hierarchy across every project: milestone goals, project priorities and releases to main', 'Opus 5.5'],
     ];
 
     /** Card labels a specialist takes from Ready before a Builder does. */
@@ -61,6 +66,7 @@ class DroidController extends Controller
             'provider' => ['required', Rule::in(['claude', 'codex'])],
             'model' => ['required', 'string', 'max:60'],
             'role' => ['required', Rule::in(self::ROLES)],
+            'department' => ['nullable', Rule::in(Hierarchy::DEPARTMENTS)],
             'project' => ['nullable', 'string', 'exists:projects,slug'],
             'autonomy' => ['required', Rule::in(['ask', 'pr', 'merge'])],
             'instructions' => ['nullable', 'string', 'max:5000'],
@@ -80,6 +86,7 @@ class DroidController extends Controller
                 'provider' => $data['provider'],
                 'model' => $data['model'],
                 'role' => $data['role'],
+                ...(isset($data['department']) ? ['department' => $data['department']] : []),
                 'status' => 'idle',
                 'project_id' => isset($data['project']) ? Project::where('slug', $data['project'])->value('id') : null,
                 'autonomy' => $data['autonomy'],
@@ -100,6 +107,7 @@ class DroidController extends Controller
             'name' => ['sometimes', 'string', 'max:40'],
             'model' => ['sometimes', 'string', Rule::in([...EngineModel::labels()[$droid->provider] ?? [], $droid->model])],
             'role' => ['sometimes', Rule::in(self::ROLES)],
+            'department' => ['sometimes', 'nullable', Rule::in(Hierarchy::DEPARTMENTS)],
             'autonomy' => ['sometimes', Rule::in(['ask', 'pr', 'merge'])],
             'instructions' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'add_rules' => ['sometimes', 'array', 'max:20'],
@@ -117,7 +125,10 @@ class DroidController extends Controller
             }
         }
 
-        $changed = array_intersect_key($data, array_flip(['name', 'model', 'role', 'autonomy', 'instructions']));
+        if (array_key_exists('project', $data) && $data['project'] !== null && Hierarchy::isGlobal(Hierarchy::seatFor($data['role'] ?? $droid->role)[0])) {
+            abort(422, "A {$droid->role} serves every project, so it is not placed on one.");
+        }
+        $changed = array_intersect_key($data, array_flip(['name', 'model', 'role', 'department', 'autonomy', 'instructions']));
         $droid->fill($changed);
         if (array_intersect(array_keys($changed), ['name', 'role']) !== [] && $droid->isDirty(['name', 'role'])) {
             Activity::create(['droid_id' => $droid->id, 'text' => "is now {$droid->name}, {$droid->role}"]);

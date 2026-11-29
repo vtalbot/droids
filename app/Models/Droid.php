@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Factory\Hierarchy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $provider
  * @property string $model
  * @property string $role
+ * @property int|null $level 0 executor … 5 CEO, null for staff (see Hierarchy)
+ * @property string|null $department engineering, design, qa or product
  * @property string $status
  * @property int|null $project_id
  * @property int|null $task_id
@@ -29,6 +32,24 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Droid extends Model
 {
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        // A droid takes its role's seat, unless it was given one.
+        static::saving(function (Droid $droid) {
+            if (($droid->isDirty('role') || ! $droid->exists) && ! $droid->isDirty('level') && $droid->role) {
+                [$level, $department] = Hierarchy::seatFor($droid->role);
+                $droid->level = $level;
+                if (! $droid->isDirty('department') || $droid->department === null) {
+                    $droid->department = $department;
+                }
+            }
+            // Directors and the CEO serve every project.
+            if (Hierarchy::isGlobal($droid->level)) {
+                $droid->project_id = null;
+            }
+        });
+    }
 
     protected function casts(): array
     {

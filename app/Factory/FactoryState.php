@@ -9,6 +9,7 @@ use App\Models\DesignFile;
 use App\Models\Droid;
 use App\Models\EngineModel;
 use App\Models\GithubApp;
+use App\Models\MemoryEntry;
 use App\Models\Milestone;
 use App\Models\Project;
 use App\Models\PullRequest;
@@ -29,6 +30,8 @@ use Illuminate\Support\Str;
  */
 class FactoryState
 {
+    public function __construct(private Hierarchy $hierarchy) {}
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {
@@ -48,6 +51,9 @@ class FactoryState
                 'provider' => $d->provider,
                 'model' => $d->model,
                 'role' => $d->role,
+                'level' => $d->level,
+                'department' => $d->department,
+                'manager' => $this->hierarchy->manager($d)?->slug,
                 'status' => $d->status,
                 'project' => $d->project?->slug,
                 'task' => $d->task?->number,
@@ -90,6 +96,18 @@ class FactoryState
             'github' => ['configured' => GithubApp::current() !== null],
             'cloudConnected' => CloudConnection::current() !== null,
             'design' => $this->design($slugs, $droidSlugs),
+            // What the hierarchy learned, scoped to a project, a department, a level or a droid.
+            'lessons' => MemoryEntry::latest('id')->limit(300)->get()->map(fn (MemoryEntry $m) => array_filter([
+                'id' => $m->id,
+                'scope' => $m->scope,
+                'project' => $m->project_id ? ($slugs[$m->project_id] ?? null) : null,
+                'department' => $m->department,
+                'level' => $m->level,
+                'droid' => $m->droid_id ? ($droidSlugs[$m->droid_id] ?? null) : null,
+                'by' => $m->author_id ? ($droidSlugs[$m->author_id] ?? null) : null,
+                'text' => $m->text,
+                'when' => $m->created_at?->diffForHumans(),
+            ], fn ($v) => $v !== null))->values(),
             'memory' => $projects->filter(fn (Project $p) => $p->memory !== null)->mapWithKeys(fn (Project $p) => [$p->slug => [
                 'text' => $p->memory,
                 'by' => $p->memory_droid_id ? ($droidSlugs[$p->memory_droid_id] ?? null) : null,

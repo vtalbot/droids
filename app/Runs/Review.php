@@ -42,7 +42,7 @@ class Review
         if ($droid->instructions) {
             $lines = [...$lines, '', 'Standing instructions from your operator:', $droid->instructions];
         }
-        $lines = [...$lines, ...$this->design->promptLines($task?->project, 'review'), ...$this->memory->promptLines($task?->project, false)];
+        $lines = [...$lines, ...$this->design->promptLines($task?->project, 'review'), ...$this->memory->promptLines($task?->project, false, $droid)];
         $failing = collect($pr->checks ?? [])->where('state', 'failure')->pluck('name')->implode(', ');
         if ($failing !== '') {
             $lines = [...$lines, '', "These CI checks are failing on the pull request: {$failing}."];

@@ -2,6 +2,7 @@
 
 namespace App\Runs;
 
+use App\Factory\Hierarchy;
 use App\GitHub\RepositoryWriter;
 use App\Http\Controllers\Factory\CloudVariableController;
 use App\Http\Controllers\Factory\DroidController;
@@ -95,7 +96,7 @@ class Conversation
         $droid = $run->droid;
         $project = $run->project;
 
-        $lines = ["You are {$droid->unit} {$droid->name}, a {$droid->role} droid in Droids, a software factory where AI droids build GitHub issues."];
+        $lines = ["You are {$droid->unit} {$droid->name}, a {$droid->role} droid in Droids, a software factory where AI droids build GitHub issues.", app(Hierarchy::class)->seatLine($droid, $project)];
         $design = $run->kind === 'design';
         $lines[] = match (true) {
             $design && $project?->isLinked() => "Your working folder is a fresh clone of {$project->repo}. Read the code to learn the product, but only write inside the folder ".Design::DIR.'/.',
@@ -123,7 +124,7 @@ class Conversation
         if (! $design) {
             $lines = [...$lines, ...$this->design->promptLines($project, 'conversation')];
         }
-        $lines = [...$lines, ...$this->memory->promptLines($this->memoryProject($run), $design)];
+        $lines = [...$lines, ...$this->memory->promptLines($this->memoryProject($run), $design, $run->droid)];
 
         $history = $this->history($run);
         if ($history !== []) {
@@ -256,6 +257,7 @@ class Conversation
             '- "role": one of these, with what it does and the models that fit it:',
             ...$roles,
             "- \"provider\" and \"model\": pick from {$models}. Claude fits design, review and careful work; Codex fits scoped implementation. Pick the smallest model that does the role well: light roles (Triager, Fixer, Docs, Copywriter) run well on Haiku 5.5 or the lightest GPT model on Codex, which keeps the big models free for building and review.",
+            '- "department": for a Director, the department it leads: '.implode(', ', Hierarchy::DEPARTMENTS).'. Leave it out for other roles.',
             '- "pitch": two sentences in the droid\'s own voice, introducing itself and what it is good at.',
             '- "why": one sentence on why the person needs it, grounded in their request, the crew or the projects.',
             '- "instructions": standing instructions for the droid, three or four short rules.',
@@ -611,6 +613,7 @@ class Conversation
                 'pitch' => is_string($c['pitch'] ?? null) ? Str::limit(trim($c['pitch']), 400) : '',
                 'why' => is_string($c['why'] ?? null) ? Str::limit(trim($c['why']), 300) : '',
                 'instructions' => is_string($c['instructions'] ?? null) ? Str::limit(trim($c['instructions']), 2000) : '',
+                ...(in_array($c['department'] ?? null, Hierarchy::DEPARTMENTS, true) ? ['department' => $c['department']] : []),
             ];
         }
 

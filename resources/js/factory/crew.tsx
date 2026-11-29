@@ -152,6 +152,14 @@ export function crewNeeds(store: Store, pid: string): Need[] {
             'Copywriter',
             'it suggests names, sender addresses and wording when I ask it to prefill a form',
         ],
+        [
+            'Tech Lead',
+            'it leads the engineering droids: when a builder is stuck it decides the technical approach, splits cards and reassigns within the team',
+        ],
+        [
+            'QA Lead',
+            'it leads reviewers and testers, settles review disagreements and reviews release pull requests',
+        ],
     ];
     return [
         ...roles.map(([role, duty]) => ({ role, duty, optional: false })),
