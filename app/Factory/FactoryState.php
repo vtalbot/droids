@@ -10,14 +10,18 @@ use App\Models\Droid;
 use App\Models\EngineModel;
 use App\Models\Escalation;
 use App\Models\GithubApp;
+use App\Models\Meeting;
 use App\Models\MemoryEntry;
 use App\Models\Milestone;
+use App\Models\Problem;
 use App\Models\Project;
 use App\Models\PullRequest;
 use App\Models\Run;
+use App\Models\Skill;
 use App\Models\Subscription;
 use App\Models\SubscriptionSchedule;
 use App\Models\Task;
+use App\Models\ToolRequest;
 use App\Models\Worker;
 use App\Runs\SubscriptionPicker;
 use Illuminate\Support\Carbon;
@@ -68,6 +72,7 @@ class FactoryState
                 'seed' => $d->seed,
                 'autonomy' => $d->autonomy,
                 'instructions' => $d->instructions,
+                'tools' => $d->tools ?: null,
             ])->values(),
             'issues' => $tasks->map(fn (Task $t) => array_filter([
                 'n' => $t->number,
@@ -114,6 +119,52 @@ class FactoryState
                 'text' => $m->text,
                 'when' => $m->created_at?->diffForHumans(),
             ], fn ($v) => $v !== null))->values(),
+            // Skill files managers wrote, the tools they asked the person for, and the daily meetings.
+            'skills' => Skill::latest('id')->limit(200)->get()->map(fn (Skill $s) => array_filter([
+                'id' => $s->id,
+                'name' => $s->name,
+                'description' => $s->description,
+                'body' => $s->body,
+                'scope' => $s->scope,
+                'project' => $s->project_id ? ($slugs[$s->project_id] ?? null) : null,
+                'department' => $s->department,
+                'droid' => $s->droid_id ? ($droidSlugs[$s->droid_id] ?? null) : null,
+                'by' => $s->author_id ? ($droidSlugs[$s->author_id] ?? null) : null,
+                'when' => $s->updated_at?->diffForHumans(),
+            ], fn ($v) => $v !== null))->values(),
+            'toolRequests' => ToolRequest::where(fn ($q) => $q->where('status', 'open')->orWhere('decided_at', '>', now()->subDays(14)))
+                ->orderByRaw("status = 'open' desc")->latest('id')->limit(100)->get()->map(fn (ToolRequest $r) => array_filter([
+                    'id' => $r->id,
+                    'tool' => $r->tool,
+                    'reason' => $r->reason,
+                    'status' => $r->status,
+                    'grant' => $r->grant,
+                    'droid' => $r->droid_id ? ($droidSlugs[$r->droid_id] ?? null) : null,
+                    'by' => $r->requested_by_id ? ($droidSlugs[$r->requested_by_id] ?? null) : null,
+                    'project' => $r->project_id ? ($slugs[$r->project_id] ?? null) : null,
+                    'when' => $r->created_at?->diffForHumans(),
+                ], fn ($v) => $v !== null))->values(),
+            'toolCatalog' => collect(Skills::CATALOG)->map(fn (array $t, string $key) => ['key' => $key, 'label' => $t[0], 'description' => $t[1]])->values(),
+            'meetings' => Meeting::with('problems')->where('held_on', '>=', now()->subDays(7)->toDateString())->latest('held_on')->latest('id')->limit(40)->get()
+                ->map(fn (Meeting $m) => array_filter([
+                    'id' => $m->id,
+                    'host' => $droidSlugs[$m->droid_id] ?? null,
+                    'project' => $m->project_id ? ($slugs[$m->project_id] ?? null) : null,
+                    'day' => $m->held_on->toDateString(),
+                    'status' => $m->status,
+                    'notes' => $m->notes,
+                    'problems' => $m->problems->map(fn (Problem $p) => array_filter([
+                        'id' => $p->id,
+                        'kind' => $p->kind,
+                        'summary' => Str::limit($p->summary, 400),
+                        'occurrences' => $p->occurrences,
+                        'status' => $p->status,
+                        'droid' => $p->droid_id ? ($droidSlugs[$p->droid_id] ?? null) : null,
+                        'fix' => $p->fix['type'] ?? null,
+                        'detail' => is_string($p->fix['detail'] ?? null) ? $p->fix['detail'] : null,
+                        'cause' => is_string($p->fix['cause'] ?? null) ? $p->fix['cause'] : null,
+                    ], fn ($v) => $v !== null))->values(),
+                ], fn ($v) => $v !== null))->values(),
             'memory' => $projects->filter(fn (Project $p) => $p->memory !== null)->mapWithKeys(fn (Project $p) => [$p->slug => [
                 'text' => $p->memory,
                 'by' => $p->memory_droid_id ? ($droidSlugs[$p->memory_droid_id] ?? null) : null,

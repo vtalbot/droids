@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property int $seed
  * @property string $autonomy
  * @property string|null $instructions
+ * @property list<string>|null $tools catalog keys, or allowed-tools patterns the person granted
  * @property float|null $daily_budget
  */
 class Droid extends Model
@@ -63,6 +64,7 @@ class Droid extends Model
             'daily_budget' => 'float',
             'temporary' => 'boolean',
             'retired_at' => 'datetime',
+            'tools' => 'array',
         ];
     }
 

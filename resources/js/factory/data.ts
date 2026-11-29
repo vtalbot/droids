@@ -59,6 +59,8 @@ export type Droid = {
     seed: number;
     autonomy?: Autonomy;
     instructions?: string | null;
+    /** Catalog tools, or allowed-tools patterns the person granted. */
+    tools?: string[] | null;
 };
 export type Autonomy = 'ask' | 'pr' | 'merge';
 export const AUTONOMY: Record<Autonomy, string> = {
@@ -323,6 +325,60 @@ export type Lesson = {
     by?: string;
     text: string;
     when?: string;
+};
+
+/** A skill file a manager wrote, placed in .claude/skills when its droids run. */
+export type Skill = {
+    id: number;
+    name: string;
+    description: string;
+    body: string;
+    scope: 'droid' | 'department' | 'project';
+    project?: string;
+    department?: string;
+    droid?: string;
+    by?: string;
+    when?: string;
+};
+
+/** A tool a manager asked for that is not in the catalog. */
+export type ToolRequest = {
+    id: number;
+    tool: string;
+    reason: string;
+    status: 'open' | 'granted' | 'dismissed';
+    grant?: string;
+    droid?: string;
+    by?: string;
+    project?: string;
+    when?: string;
+};
+
+export type ToolCatalogItem = {
+    key: string;
+    label: string;
+    description: string;
+};
+
+/** A manager's daily meeting about what its reports hit. */
+export type Meeting = {
+    id: number;
+    host?: string;
+    project?: string;
+    day: string;
+    status: 'queued' | 'held' | 'failed';
+    notes?: string;
+    problems: {
+        id: number;
+        kind: string;
+        summary: string;
+        occurrences: number;
+        status: 'open' | 'fixed' | 'escalated' | 'dismissed';
+        droid?: string;
+        fix?: string;
+        detail?: string;
+        cause?: string;
+    }[];
 };
 
 export const STATUS: Record<

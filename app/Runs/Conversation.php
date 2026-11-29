@@ -4,7 +4,9 @@ namespace App\Runs;
 
 use App\Factory\Escalations;
 use App\Factory\Hierarchy;
+use App\Factory\Meetings;
 use App\Factory\RunTree;
+use App\Factory\Skills;
 use App\GitHub\RepositoryWriter;
 use App\Http\Controllers\Factory\CloudVariableController;
 use App\Http\Controllers\Factory\DroidController;
@@ -124,12 +126,13 @@ class Conversation
             'decide' => app(Escalations::class)->context($run),
             'consult' => app(Escalations::class)->consultContext($run),
             'brief' => app(RunTree::class)->context($run),
+            'meeting' => app(Meetings::class)->context($run),
             default => $project ? $this->discussContext($project) : $this->chatContext($droid),
         }];
         if (! $design) {
             $lines = [...$lines, ...$this->design->promptLines($project, 'conversation')];
         }
-        $lines = [...$lines, ...$this->memory->promptLines($this->memoryProject($run), $design, $run->droid)];
+        $lines = [...$lines, ...$this->memory->promptLines($this->memoryProject($run), $design, $run->droid), ...app(Skills::class)->promptLines($droid, $project)];
 
         $history = $this->history($run);
         if ($history !== []) {
@@ -138,7 +141,7 @@ class Conversation
 
         return implode("\n", [...$lines,
             '',
-            in_array($run->kind, ['decide', 'consult', 'brief'], true) ? 'Your task:' : 'The person now says:',
+            in_array($run->kind, ['decide', 'consult', 'brief', 'meeting'], true) ? 'Your task:' : 'The person now says:',
             (string) $run->input,
             '',
             'Answer with one JSON object and nothing else: no code fence, no text around it. Its shape:',
@@ -360,14 +363,14 @@ class Conversation
         };
 
         // Every run with a project can add to its shared memory.
-        return $memory && ! in_array($kind, ['design', 'decide', 'brief'], true) ? substr($shape, 0, -1).', "remember": ["..."]}' : $shape;
+        return $memory && ! in_array($kind, ['design', 'decide', 'brief', 'meeting'], true) ? substr($shape, 0, -1).', "remember": ["..."]}' : $shape;
     }
 
     /** @return list<string> */
     private function history(Run $run): array
     {
-        if (in_array($run->kind, ['decide', 'consult', 'brief'], true)) {
-            return []; // decisions, consults and briefs start fresh
+        if (in_array($run->kind, ['decide', 'consult', 'brief', 'meeting'], true)) {
+            return []; // decisions, consults, briefs and meetings start fresh
         }
         $topic = self::storedTopic((string) $run->topic);
         // A project discussion is one thread, whichever droid answers.
@@ -420,6 +423,11 @@ class Conversation
         }
         if ($run->kind === 'brief') {
             app(RunTree::class)->briefed($run, is_array($data) ? $data : []);
+
+            return;
+        }
+        if ($run->kind === 'meeting') {
+            app(Meetings::class)->held($run, is_array($data) ? $data : []);
 
             return;
         }
@@ -540,6 +548,11 @@ class Conversation
 
     public function failed(Run $run, string $error): void
     {
+        if ($run->kind === 'meeting') {
+            app(Meetings::class)->failed($run);
+
+            return;
+        }
         if (in_array($run->kind, ['decide', 'consult', 'brief'], true)) {
             return; // the next autopilot tick hands it to the seat above; a failed brief reports as such
         }

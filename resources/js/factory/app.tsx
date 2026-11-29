@@ -102,6 +102,10 @@ import {
     type FeedItem,
     type Issue,
     type Lesson,
+    type Meeting,
+    type Skill,
+    type ToolCatalogItem,
+    type ToolRequest,
     type Milestone,
     type PR,
     type Priority,
@@ -112,6 +116,7 @@ import {
 } from '@/factory/data';
 import { NavUser } from '@/components/nav-user';
 import { OrgChart } from '@/factory/org-chart';
+import { ToolRequests } from '@/factory/growth';
 import {
     applyServerStore,
     request,
@@ -160,6 +165,10 @@ export type Store = {
         { text: string; by?: string | null; updated?: string | null }
     >;
     lessons?: Lesson[];
+    skills?: Skill[];
+    toolRequests?: ToolRequest[];
+    toolCatalog?: ToolCatalogItem[];
+    meetings?: Meeting[];
     workers?: { total: number; online: number };
 };
 export type Run = {
@@ -2060,6 +2069,7 @@ function Roster({
             </div>
             <div className="p-4 md:p-6">
                 <OrgChart store={store} project={project} />
+                <ToolRequests store={store} project={project} />
                 <div className="overflow-x-auto rounded-xl border">
                     <Table className="table-stack min-w-[1120px]">
                         <TableHeader>
